@@ -149,3 +149,64 @@ function decodeXtermSelection(sel) {
   } catch { return sel; }
 }
 
+// Texto de la selección tal como se escribió, no como se ve. Claude Code (fuera
+// de fullscreen) parte los párrafos con saltos de línea REALES al ancho de la
+// terminal y sangra la continuación, así que xterm copia "…quedan\n  92.65…".
+// Aquí se reúnen esas líneas: una línea se une con la anterior si la anterior
+// llegó al borde (la primera palabra de la siguiente ya no cabía) y la siguiente
+// empieza justo donde empieza el texto de la anterior. Luego se quita la sangría.
+function termSelectionText(term) {
+  const sel = term.getSelection();
+  if (!sel) return sel;
+  const lines = sel.split('\n').map(l => decodeXtermSelection(l).replace(/\s+$/, ''));
+  // La primera línea puede empezar a media fila: para medirla hace falta la
+  // fila completa. getSelectionPosition() documenta y 1-based pero en la
+  // práctica es 0-based, así que se prueban ambas y se valida el contenido.
+  let firstFull = lines[0];
+  const pos = term.getSelectionPosition && term.getSelectionPosition();
+  if (pos) {
+    for (const y of [pos.start.y, pos.start.y - 1]) {
+      const row = term.buffer.active.getLine(y);
+      const txt = row && decodeXtermSelection(row.translateToString(true));
+      if (txt && txt.includes(lines[0].trim())) { firstFull = txt; break; }
+    }
+  }
+  const cols = term.cols;
+  const slack = Math.max(4, Math.round(cols * 0.08)); // margen derecho que deja Claude Code
+  const indentOf = l => l.match(/^ */)[0].length;
+  const MARKER = /^ *(?:[●⏺⎿•*-]|\d+[.)])\s+/;
+  const textStart = l => (l.match(MARKER) || l.match(/^ */))[0].length;
+
+  const out = [lines[0]];
+  let prevFull = firstFull;
+  for (let i = 1; i < lines.length; i++) {
+    const b = lines[i];
+    const word = b.trim().split(/\s/)[0] || '';
+    const joins = prevFull.trim() && b.trim() &&
+      indentOf(b) === textStart(prevFull) && !MARKER.test(b) &&
+      prevFull.length + 1 + word.length > cols - slack;
+    if (joins) {
+      out[out.length - 1] += ' ' + b.trim();
+      prevFull = b; // la continuación también puede llegar al borde
+    } else {
+      out.push(b);
+      prevFull = b;
+    }
+  }
+  // Viñeta de mensaje de Claude al inicio y sangría común del resto
+  out[0] = out[0].replace(/^ *[●⏺] +/, '');
+  const rest = out.slice(1).filter(l => l.trim());
+  const cut = rest.length ? Math.min(...rest.map(indentOf)) : 0;
+  return out.map((l, i) => i ? l.slice(Math.min(cut, indentOf(l))) : l).join('\n');
+}
+
+// Copiar al portapapeles; sin API asíncrona (origen http por IP) se usa
+// execCommand, que dispara el listener 'copy' y ese pone el mismo texto.
+function copyTermSelection(term) {
+  const text = termSelectionText(term);
+  if (!text) return;
+  if (navigator.clipboard && navigator.clipboard.writeText)
+    navigator.clipboard.writeText(text).catch(() => { try { document.execCommand('copy'); } catch {} });
+  else try { document.execCommand('copy'); } catch {}
+}
+

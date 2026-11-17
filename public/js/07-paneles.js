@@ -200,7 +200,7 @@ function buildPanel(s, lay) {
     }
     if (e.ctrlKey && e.key==='k') { term.clear(); return false; }
     if (e.metaKey && e.key==='c' && term.hasSelection()) {
-      navigator.clipboard.writeText(decodeXtermSelection(term.getSelection())).catch(() => {});
+      copyTermSelection(term);
       return false;
     }
     return true;
@@ -209,6 +209,15 @@ function buildPanel(s, lay) {
 
   // Click anywhere on terminal wrapper → focus xterm so paste always works
   twEl.addEventListener('click', () => { term.focus(); setActiveSession(s.id); });
+
+  // Copiar al seleccionar (como Warp). Se escucha mouseup en document porque el
+  // arrastre puede terminar fuera del panel; el setTimeout deja que xterm cierre
+  // la selección (doble/triple clic incluidos) antes de leerla.
+  twEl.addEventListener('mousedown', () => {
+    document.addEventListener('mouseup', () => setTimeout(() => {
+      if (term.hasSelection()) copyTermSelection(term);
+    }, 0), { once: true });
+  });
 
   // Caja de sugerencias: clic inserta el comando, clic derecho lo borra de la
   // lista global. mousedown se anula para no robarle el foco a la terminal.
@@ -455,7 +464,7 @@ document.addEventListener('visibilitychange', () => {
 // Intercept every copy event and re-set data from xterm's selection (proper Unicode).
 document.addEventListener('copy', e => {
   for (const t of Object.values(terms)) {
-    const sel = decodeXtermSelection(t.getSelection());
+    const sel = termSelectionText(t);
     if (sel) { e.preventDefault(); e.clipboardData.setData('text/plain', sel); return; }
   }
 });
