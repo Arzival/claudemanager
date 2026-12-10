@@ -106,10 +106,13 @@ function visiblePanelIds() {
 
 // Save current state into active workspace
 let wsSaveTimer;
+let wsPanelsReady = false; // true cuando cada panel ya quedó visible u oculto según su workspace
 function persistToWorkspace() {
   clearTimeout(wsSaveTimer);
   wsSaveTimer = setTimeout(() => {
-    if (!wsStore.active) return;
+    // Antes de repartir los paneles por workspace TODOS están visibles: guardar
+    // ahí metería todas las consolas en el workspace activo.
+    if (!wsStore.active || !wsPanelsReady) return;
     writeWs(wsStore.active, { panelIds: visiblePanelIds(), layout: snapshotLayout() });
     saveWsStore();
   }, 300);

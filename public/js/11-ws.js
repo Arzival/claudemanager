@@ -48,6 +48,7 @@ ws.addEventListener('message', ev => {
       delete terms[id]; delete fits[id];
     });
     canvas.innerHTML=''; panelCount=0; zTop=10;
+    wsPanelsReady = false;
     migrateLayoutsToPx(); // layouts viejos en % → px, congelados en esta pantalla
     msg.sessions.forEach((s, i) => {
       statuses[s.id]=s.status;
@@ -66,7 +67,14 @@ ws.addEventListener('message', ev => {
     // After panels are built (with correct layout via getSavedLayout), just show/hide per workspace.
     // Don't re-apply layout or re-fit — buildPanel already did it correctly.
     if (wsStore.active && Object.keys(wsStore.workspaces).length) {
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      // En una pestaña en segundo plano requestAnimationFrame no corre: sin el
+      // temporizador de respaldo los paneles se quedaban todos visibles y el
+      // siguiente guardado los metía a todos en el workspace activo.
+      let repartido = false;
+      const repartir = () => {
+        if (repartido) return;
+        repartido = true;
+        wsPanelsReady = true;
         const activeWs = wsStore.workspaces[wsStore.active];
         if (!activeWs) return;
         canvas.querySelectorAll('.panel').forEach(p => {
@@ -83,7 +91,11 @@ ws.addEventListener('message', ev => {
         updateCanvasHeight();
         restoreWsScroll(); // cada workspace recuerda su scroll, también tras recargar
         [0, 100, 400, 1200].forEach(d => setTimeout(scheduleRefit, d));
-      }));
+      };
+      requestAnimationFrame(() => requestAnimationFrame(repartir));
+      setTimeout(repartir, 1500);
+    } else {
+      wsPanelsReady = true;
     }
 
   } else if (msg.type === 'session-added') {
