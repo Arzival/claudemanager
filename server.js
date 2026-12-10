@@ -1071,7 +1071,8 @@ function startChatWatch(ws, sessionId) {
 const orq = require('./lib/orq')({ DATA_DIR, sessions, buffers, claudeProcInfo, chatTranscriptFor, chatEventsOf,
   herramientas: () => config.tools, abrirSesion: abrirSesionOrq, cerrarSesion: closeSession,
   guardarSesiones: () => saveConfig(), precios: () => pricingFor().models,
-  limite: cb => getOfficialUsage(false, cb) });
+  limite: cb => getOfficialUsage(false, cb), difundir: broadcast,
+  notificar: p => { if (!alguienMirando()) push.notify(p); } });
 
 // Alta de una consola pedida por la orquestación (refuerzos). El alta manual
 // sigue en el handler 'open'; esta guarda además la nota y de quién es refuerzo.
@@ -1873,6 +1874,13 @@ wss.on('connection', (ws) => {
 
     } else if (type === 'stop-watch') {
       stopResponseWatch(ws, false);
+
+    } else if (type === 'orq-get') {
+      orq.estadoPanel(st => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'orq-state', ...st })); });
+
+    } else if (type === 'orq-ok-resolve') {
+      // Aprobar o rechazar solo se puede desde el tablero: es la decisión de Armando
+      orq.resolverOk(msg.id, !!msg.aprobado, msg.comentario);
 
     } else if (type === 'chat-open') {
       startChatWatch(ws, sessionId);

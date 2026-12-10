@@ -1,0 +1,71 @@
+/* director.css — Panel «Director»: lo que necesita tu OK, encargos y consolas.
+   Misma estética del tablero (neón, monospace); en móvil se apila en una columna. */
+.dir-badge{display:inline-block;min-width:16px;margin-left:6px;padding:0 4px;border-radius:8px;
+  background:var(--yellow);color:#07071a;font-size:10px;font-weight:bold;letter-spacing:0;text-align:center}
+.dir-badge[hidden]{display:none}
+#mv-dir{position:relative;background:none;border:1px solid var(--border);color:#9ab0c4;font-size:16px;
+  width:40px;height:40px;border-radius:8px;cursor:pointer}
+#mv-dir .dir-badge{position:absolute;top:-6px;right:-6px;margin:0}
+
+#dir-view{position:fixed;inset:0;z-index:600;display:none;flex-direction:column;background:var(--bg);
+  background-image:linear-gradient(rgba(0,245,255,.018) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(0,245,255,.018) 1px,transparent 1px);background-size:36px 36px;
+  padding:12px;gap:12px;padding-top:calc(12px + env(safe-area-inset-top));color:#9ab0c4;font-size:12px}
+#dir-view.open{display:flex}
+#dir-top{display:flex;align-items:center;gap:14px;flex-shrink:0}
+#dir-title{color:var(--cyan);font-weight:bold;letter-spacing:3px;font-size:13px;text-shadow:0 0 10px rgba(0,245,255,.6)}
+#dir-limite{flex:1;font-size:11px;color:#7f95a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dir-limite b{color:#c8d8e8;font-weight:normal}
+#dir-limite b.alto{color:var(--yellow)}#dir-limite b.tope{color:var(--pink)}
+#dir-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:12px}
+.dir-col{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px}
+.dir-hdr{color:rgba(0,245,255,.55);font-size:9px;letter-spacing:3px;margin-top:6px;flex-shrink:0}
+.dir-hdr span{color:#7f95a8;letter-spacing:0;font-size:10px;margin-left:6px}
+.dir-vacio{color:#4d6072;font-size:11px;padding:6px 2px}
+.dir-card{background:#07071a;border:1px solid rgba(0,245,255,.22);padding:10px 12px;flex-shrink:0}
+
+/* Pendientes de OK */
+.dir-ok{border-color:rgba(255,214,10,.55);box-shadow:0 0 14px rgba(255,214,10,.12)}
+.dir-ok.res{border-color:rgba(0,245,255,.15);box-shadow:none;opacity:.7}
+.dir-ok-q{color:#e8f4ff;font-size:13px;line-height:1.4}
+.dir-ok-d{margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;max-height:180px;overflow-y:auto}
+.dir-ok-meta{margin-top:6px;font-size:10px;color:#5f7488}
+.dir-ok textarea{width:100%;margin-top:8px;background:#0a0a1e;border:1px solid rgba(0,245,255,.25);color:#c8d8e8;
+  font-family:inherit;font-size:12px;padding:6px;resize:vertical;min-height:34px}
+.dir-ok-btns{display:flex;gap:8px;margin-top:8px}
+.dir-ok-btns button{flex:1;font-family:inherit;font-size:12px;letter-spacing:1px;padding:9px 8px;cursor:pointer;background:transparent}
+.dir-si{border:1px solid var(--green);color:var(--green)}
+.dir-si:hover{background:rgba(57,255,20,.12)}
+.dir-no{border:1px solid var(--pink);color:var(--pink)}
+.dir-no:hover{background:rgba(255,0,110,.12)}
+.dir-res-aprobado{color:var(--green)}.dir-res-rechazado{color:var(--pink)}
+
+/* Consolas */
+.dir-con{display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer}
+.dir-con:hover{border-color:rgba(0,245,255,.5)}
+.dir-con-n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c8d8e8}
+.dir-con-n small{color:#5f7488;margin-left:6px}
+.dir-con-m{font-size:10px;color:#5f7488;white-space:nowrap}
+.dir-est{font-size:10px;padding:1px 6px;border:1px solid currentColor;white-space:nowrap;flex-shrink:0}
+.dir-est.libre{color:#5f7488}.dir-est.ocupada{color:var(--green)}
+.dir-est.permiso,.dir-est.necesita{color:var(--yellow)}
+.dir-est.atorada,.dir-est.bloqueado{color:var(--pink)}
+.dir-est.cerrada{color:#44566a}.dir-est.hecho{color:var(--cyan)}
+.dir-est.curso,.dir-est.enviado{color:var(--green)}
+
+/* Encargos */
+.dir-enc{cursor:pointer}
+.dir-enc-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dir-enc-n{color:var(--cyan);font-weight:bold}
+.dir-enc-c{color:#c8d8e8}
+.dir-enc-x{margin-left:auto;font-size:10px;color:#5f7488;white-space:nowrap}
+.dir-enc-i,.dir-enc-r{margin-top:6px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dir-enc-r{color:#c8d8e8;border-left:2px solid rgba(0,245,255,.35);padding-left:8px}
+.dir-enc.abierto .dir-enc-i,.dir-enc.abierto .dir-enc-r{display:block}
+
+@media (max-width:760px){
+  #dir-body{grid-template-columns:minmax(0,1fr);overflow-y:auto;display:flex;flex-direction:column}
+  .dir-col{overflow:visible;flex-shrink:0}
+  #dir-limite{white-space:normal}
+}

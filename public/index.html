@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="css/main.css">
 <link rel="stylesheet" href="css/movil.css">
 <link rel="stylesheet" href="css/chat.css">
+<link rel="stylesheet" href="css/director.css">
 </head>
 <body>
 <header>
@@ -35,6 +36,7 @@
   <div class="hbar">
     <div class="hitem"><span class="hlabel">NET</span><span id="conn">◉ OFFLINE</span></div>
     <div class="hitem"><span id="clock"></span></div>
+    <button class="hbtn" id="btn-dir" title="Panel del director: consolas, encargos y lo que necesita tu OK">🎬 DIRECTOR<span class="dir-badge" hidden></span></button>
     <button class="hbtn" id="btn-chat" title="Alterna entre el tablero de terminales y la vista de chat">💬 CHAT</button>
     <button class="hbtn" id="btn-open">＋ OPEN PROJECT</button>
     <button class="hbtn" id="btn-stats" title="Consumo histórico: tokens, modelos y valor API equivalente">📊 STATS</button>
@@ -51,6 +53,25 @@
   <div id="ws-tabs"></div>
 </div>
 <div id="grid-wrap"><div id="canvas"></div></div>
+<div id="dir-view">
+  <div id="dir-top">
+    <span id="dir-title">🎬 DIRECTOR</span>
+    <span id="dir-limite"></span>
+    <button class="st-btn st-close" id="dir-close">✕ CERRAR</button>
+  </div>
+  <div id="dir-body">
+    <div class="dir-col">
+      <div class="dir-hdr">NECESITA TU OK <span id="dir-n-ok"></span></div>
+      <div id="dir-oks"></div>
+      <div class="dir-hdr">CONSOLAS <span id="dir-n-con"></span></div>
+      <div id="dir-consolas"></div>
+    </div>
+    <div class="dir-col">
+      <div class="dir-hdr">ENCARGOS <span id="dir-n-enc"></span></div>
+      <div id="dir-encargos"></div>
+    </div>
+  </div>
+</div>
 <div id="chat-view">
   <aside id="ch-side">
     <button class="ch-new" id="ch-new">＋ Nueva sesión</button>
@@ -346,6 +367,7 @@
 <div id="mv-lista" aria-label="Sesiones">
   <div id="mv-lista-top">
     <span id="mv-marca">CLAUDE<i>//</i>MANAGER</span>
+    <button id="mv-dir" title="Panel del director">🎬<span class="dir-badge" hidden></span></button>
     <button id="mv-notif" title="Activar notificaciones">🔔</button>
   </div>
   <div id="mv-sesiones"></div>
@@ -439,5 +461,6 @@
 <script src="js/15-notificaciones.js"></script>
 <script src="js/16-diagnostico.js"></script>
 <script src="js/17-chat.js"></script>
+<script src="js/18-director.js"></script>
 </body>
 </html>

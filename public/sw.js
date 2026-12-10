@@ -32,7 +32,8 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const sid = event.notification.data && event.notification.data.sessionId;
-  const target = new URL(sid ? `/?session=${encodeURIComponent(sid)}` : '/', self.location.origin).href;
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  const target = new URL(sid ? `/?session=${encodeURIComponent(sid)}` : url, self.location.origin).href;
 
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -42,6 +43,7 @@ self.addEventListener('notificationclick', event => {
       if (new URL(w.url).origin === self.location.origin) {
         await w.focus();
         if (sid) w.postMessage({ type: 'abrir-sesion', sessionId: sid });
+        else if (url.includes('director=1')) w.postMessage({ type: 'abrir-director' });
         return;
       }
     }
