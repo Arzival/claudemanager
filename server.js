@@ -1878,6 +1878,10 @@ wss.on('connection', (ws) => {
     } else if (type === 'orq-get') {
       orq.estadoPanel(st => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'orq-state', ...st })); });
 
+    } else if (type === 'orq-reporte') {
+      const r = orq.pedirReporte(true);
+      ws.send(JSON.stringify({ type: 'orq-aviso', msg: r.error ? 'Reporte: ' + r.error : '📋 reporte pedido al director' }));
+
     } else if (type === 'orq-ok-resolve') {
       // Aprobar o rechazar solo se puede desde el tablero: es la decisión de Armando
       orq.resolverOk(msg.id, !!msg.aprobado, msg.comentario);

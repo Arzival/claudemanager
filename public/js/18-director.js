@@ -35,7 +35,8 @@ function dirRender() {
   // Límite de la suscripción
   const pct = (x, t) => x ? `${t} <b class="${x.percent >= 90 ? 'tope' : x.percent >= 80 ? 'alto' : ''}">${Math.round(x.percent)}%</b>` : '';
   document.getElementById('dir-limite').innerHTML = st.limite
-    ? [pct(st.limite.sesion, 'ventana 5h'), pct(st.limite.semanal, 'semanal')].filter(Boolean).join(' · ') : '';
+    ? [pct(st.limite.sesion, 'ventana 5h'), pct(st.limite.semanal, 'semanal'),
+       st.reporteDiario ? `reporte diario ${escHtml(st.reporteDiario)}` : ''].filter(Boolean).join(' · ') : '';
 
   // Pendientes de OK. No se repinta mientras escribes un comentario: se perdería el foco.
   const oks = document.getElementById('dir-oks');
@@ -120,6 +121,9 @@ document.getElementById('dir-consolas').addEventListener('click', e => {
 document.getElementById('btn-dir').addEventListener('click', dirOpen);
 document.getElementById('mv-dir').addEventListener('click', dirOpen);
 document.getElementById('dir-close').addEventListener('click', dirClose);
+document.getElementById('dir-reporte').addEventListener('click', () => {
+  ws.send(JSON.stringify({ type: 'orq-reporte' }));
+});
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && dirView.classList.contains('open') && !e.target.closest('textarea')) dirClose();
 });
@@ -130,6 +134,8 @@ ws.addEventListener('message', ev => {
     dirState = msg;
     dirBadge(msg.oks.filter(o => o.estado === 'pendiente').length);
     if (dirView.classList.contains('open')) dirRender();
+  } else if (msg.type === 'orq-aviso') {
+    vToast(msg.msg);
   } else if (msg.type === 'orq-update') {
     dirBadge(msg.pendientes);
     if (dirView.classList.contains('open')) dirPedir();
