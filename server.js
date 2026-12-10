@@ -1070,7 +1070,8 @@ function startChatWatch(ws, sessionId) {
 // ── Orquestación (chat director): API local /api/orq/* ─────────
 const orq = require('./lib/orq')({ DATA_DIR, sessions, buffers, claudeProcInfo, chatTranscriptFor, chatEventsOf,
   herramientas: () => config.tools, abrirSesion: abrirSesionOrq, cerrarSesion: closeSession,
-  guardarSesiones: () => saveConfig() });
+  guardarSesiones: () => saveConfig(), precios: () => pricingFor().models,
+  limite: cb => getOfficialUsage(false, cb) });
 
 // Alta de una consola pedida por la orquestación (refuerzos). El alta manual
 // sigue en el handler 'open'; esta guarda además la nota y de quién es refuerzo.
