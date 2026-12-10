@@ -1068,7 +1068,24 @@ function startChatWatch(ws, sessionId) {
 }
 
 // ── Orquestación (chat director): API local /api/orq/* ─────────
-const orq = require('./lib/orq')({ DATA_DIR, sessions, buffers, claudeProcInfo, chatTranscriptFor, chatEventsOf });
+const orq = require('./lib/orq')({ DATA_DIR, sessions, buffers, claudeProcInfo, chatTranscriptFor, chatEventsOf,
+  herramientas: () => config.tools, abrirSesion: abrirSesionOrq, cerrarSesion: closeSession,
+  guardarSesiones: () => saveConfig() });
+
+// Alta de una consola pedida por la orquestación (refuerzos). El alta manual
+// sigue en el handler 'open'; esta guarda además la nota y de quién es refuerzo.
+function abrirSesionOrq({ name, cwd, toolId, args, subtitle, orq }) {
+  const tool = (config.tools || []).find(t => t.id === toolId);
+  const id = 'dyn_' + Date.now();
+  const cfg = { id, name, toolId, command: tool?.command || config.claudePath, args, cwd, cols: 120, rows: 40, subtitle, orq };
+  buffers.set(id, []);
+  spawnSession(cfg);
+  if (!config.sessions) config.sessions = [];
+  config.sessions.push({ ...cfg });
+  saveConfig();
+  broadcast({ type: 'session-added', session: { id, name, cwd, status: 'running', cols: cfg.cols, rows: cfg.rows, toolId, subtitle } });
+  return id;
+}
 
 // ── Resolución de rutas de archivos arrastrados ───────────────
 // El navegador nunca revela la ruta original de lo que arrastras (seguridad
