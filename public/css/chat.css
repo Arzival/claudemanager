@@ -1,0 +1,127 @@
+/* chat.css — Vista de chat: lista de sesiones por espacio de trabajo + conversación.
+   Estética neutra de chat (sans, grises) a propósito: contrasta con el tablero. */
+#chat-view{display:none}
+#btn-chat.on{background:rgba(0,245,255,.14);box-shadow:0 0 12px rgba(0,245,255,.3)}
+body.movil #btn-chat{display:none}
+
+body.chatview #ws-bar{display:none}
+body.chatview #chat-view{
+  --ch-side:280px;--ch-head:52px;
+  --ch-bg:#1b1b1e;--ch-bg2:#151517;--ch-line:#2b2b30;--ch-fg:#e6e6ea;--ch-dim:#8d8d96;--ch-acc:#4fd1e0;
+  display:grid;grid-template-columns:var(--ch-side) minmax(0,1fr);
+  position:fixed;top:40px;bottom:34px;left:0;right:0;z-index:400;
+  background:var(--ch-bg);color:var(--ch-fg);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;
+}
+/* Los paneles siguen vivos debajo; solo el elegido sube en modo terminal */
+body.chatview .panel{z-index:1 !important}
+body.chatview .panel.chat-focus{
+  position:fixed !important;left:280px !important;top:92px !important;
+  width:calc(100vw - 280px) !important;height:calc(100vh - 126px) !important;
+  visibility:visible !important;pointer-events:auto !important;z-index:450 !important;
+  border:0;box-shadow:none;background:#0b0b14 !important;
+}
+body.chatview .panel.chat-focus::before,
+body.chatview .panel.chat-focus .ph,
+body.chatview .panel.chat-focus .rh{display:none}
+
+/* ── Lista lateral ── */
+#ch-side{background:var(--ch-bg2);border-right:1px solid var(--ch-line);display:flex;flex-direction:column;min-height:0;padding:10px 8px}
+.ch-new{background:transparent;border:1px solid var(--ch-line);color:var(--ch-fg);border-radius:8px;
+  padding:8px 10px;font:inherit;font-size:13px;text-align:left;cursor:pointer;flex-shrink:0}
+.ch-new:hover{background:#222226}
+.ch-ghost{border-color:transparent;color:var(--ch-dim);font-size:12px}
+#ch-list{flex:1;min-height:0;overflow-y:auto;margin:10px 0;user-select:none}
+#ch-list::-webkit-scrollbar,#ch-scroll::-webkit-scrollbar{width:8px}
+#ch-list::-webkit-scrollbar-thumb,#ch-scroll::-webkit-scrollbar-thumb{background:#34343a;border-radius:4px}
+.ch-ws{display:flex;align-items:center;gap:6px;padding:10px 8px 4px;color:var(--ch-dim);font-size:11px;
+  letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.ch-ws:hover{color:var(--ch-fg)}
+.ch-ws.active{color:var(--ch-acc)}
+.ch-ws .ch-caret{font-size:9px;width:10px;transition:transform .12s}
+.ch-ws.closed .ch-caret{transform:rotate(-90deg)}
+.ch-ws .ch-count{margin-left:auto;font-size:10px;opacity:.6}
+.ch-item{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:8px;cursor:pointer;min-width:0}
+.ch-item:hover{background:#202024}
+.ch-item.sel{background:#2a2a30}
+.ch-dot{width:7px;height:7px;border-radius:50%;background:#55555d;flex-shrink:0}
+.ch-dot.running{background:#4ade80;box-shadow:0 0 6px rgba(74,222,128,.6)}
+.ch-dot.idle{background:#6b7280}
+.ch-dot.exited{background:#f87171}
+.ch-item-txt{min-width:0;flex:1}
+.ch-item-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.ch-item-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--ch-dim)}
+.ch-kind{font:11px ui-monospace,Menlo,monospace;color:var(--ch-dim);flex-shrink:0}
+.ch-empty{padding:6px 10px;color:#5c5c64;font-size:12px}
+
+/* ── Conversación ── */
+#ch-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+#ch-head{height:var(--ch-head);flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--ch-line)}
+#ch-title-wrap{min-width:0;flex:1}
+#ch-title{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ch-sub{font-size:11px;color:var(--ch-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ch-branch{font:11px ui-monospace,Menlo,monospace;color:var(--ch-dim);border:1px solid var(--ch-line);border-radius:6px;padding:3px 8px;white-space:nowrap}
+#ch-branch:empty{display:none}
+#ch-seg{display:flex;border:1px solid var(--ch-line);border-radius:8px;overflow:hidden;flex-shrink:0}
+#ch-seg button{background:transparent;border:0;color:var(--ch-dim);font:inherit;font-size:12px;padding:6px 12px;cursor:pointer}
+#ch-seg button.on{background:#2e2e34;color:var(--ch-fg)}
+#ch-seg button:disabled{opacity:.35;cursor:default}
+
+#ch-scroll{flex:1;min-height:0;overflow-y:auto}
+#ch-msgs{max-width:820px;margin:0 auto;padding:24px 24px 12px;display:flex;flex-direction:column;gap:14px;user-select:text}
+.ch-note{align-self:center;color:var(--ch-dim);font-size:13px;padding:40px 0;text-align:center}
+.ch-u{align-self:flex-end;max-width:78%;background:#2c2c32;border-radius:16px 16px 4px 16px;padding:9px 14px;
+  white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.ch-u.pending{opacity:.55}
+.ch-a{line-height:1.6;overflow-wrap:anywhere;min-width:0}
+.ch-a > :first-child{margin-top:0}.ch-a > :last-child{margin-bottom:0}
+.ch-a p,.ch-a ul,.ch-a ol,.ch-a pre,.ch-a table,.ch-a blockquote{margin:0 0 10px}
+.ch-a ul,.ch-a ol{padding-left:22px}
+.ch-a li{margin:3px 0}
+.ch-a h1,.ch-a h2,.ch-a h3,.ch-a h4{margin:16px 0 8px;font-size:15px;font-weight:650}
+.ch-a h1{font-size:18px}.ch-a h2{font-size:16.5px}
+.ch-a a{color:var(--ch-acc)}
+.ch-a code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:#26262b;border-radius:4px;padding:1px 5px}
+.ch-a pre{background:#121214;border:1px solid var(--ch-line);border-radius:8px;padding:12px 14px;overflow-x:auto}
+.ch-a pre code{background:none;padding:0}
+.ch-a table{border-collapse:collapse;display:block;overflow-x:auto;font-size:13px}
+.ch-a th,.ch-a td{border:1px solid var(--ch-line);padding:5px 10px;text-align:left}
+.ch-a th{background:#222226}
+.ch-a blockquote{border-left:3px solid var(--ch-line);padding-left:12px;color:var(--ch-dim)}
+.ch-a hr{border:0;border-top:1px solid var(--ch-line);margin:14px 0}
+
+.ch-tools{font-size:12.5px;color:var(--ch-dim);border:1px solid var(--ch-line);border-radius:8px;background:#18181b}
+.ch-tools summary{list-style:none;cursor:pointer;padding:7px 12px;display:flex;align-items:center;gap:8px;min-width:0}
+.ch-tools summary::-webkit-details-marker{display:none}
+.ch-tools[open] summary{border-bottom:1px solid var(--ch-line)}
+.ch-tl{padding:6px 12px;display:flex;flex-direction:column;gap:4px}
+.ch-tr{display:flex;gap:8px;min-width:0;align-items:baseline}
+.ch-tn{color:var(--ch-fg);flex-shrink:0;font-weight:550}
+.ch-ts{font:12px ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.ch-tm{flex-shrink:0;width:14px;text-align:center}
+.ch-tm.ok{color:#4ade80}.ch-tm.err{color:#f87171}
+.ch-tm.run{color:var(--ch-acc);animation:chpulse 1s ease-in-out infinite}
+@keyframes chpulse{50%{opacity:.25}}
+#ch-working{display:flex;align-items:center;gap:8px;color:var(--ch-dim);font-size:13px}
+#ch-working i{width:6px;height:6px;border-radius:50%;background:var(--ch-acc);animation:chpulse 1s ease-in-out infinite}
+#ch-working i:nth-child(2){animation-delay:.15s}#ch-working i:nth-child(3){animation-delay:.3s}
+
+/* ── Compositor ── */
+#ch-foot{flex-shrink:0;max-width:820px;width:100%;margin:0 auto;padding:6px 24px 10px}
+#ch-wait{font-size:12.5px;color:#fbbf24;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.3);
+  border-radius:8px;padding:7px 12px;margin-bottom:8px}
+#ch-wait button{margin-left:8px;background:transparent;border:1px solid currentColor;color:inherit;border-radius:6px;font:inherit;font-size:12px;padding:2px 8px;cursor:pointer}
+#ch-comp{display:flex;align-items:flex-end;gap:8px;background:#26262b;border:1px solid #37373e;border-radius:14px;padding:8px 8px 8px 16px}
+#ch-comp:focus-within{border-color:#55555f}
+#ch-input{flex:1;min-width:0;background:transparent;border:0;outline:0;resize:none;color:var(--ch-fg);
+  font:inherit;line-height:1.45;max-height:200px;padding:5px 0}
+#ch-input::placeholder{color:#6c6c75}
+#ch-send,#ch-stop{width:34px;height:34px;border-radius:10px;border:0;cursor:pointer;flex-shrink:0;font-size:14px}
+#ch-send{background:var(--ch-acc);color:#0b0b0d}
+#ch-send:disabled{background:#3a3a41;color:#77777f;cursor:default}
+#ch-stop{background:#3a3a41;color:var(--ch-fg)}
+#ch-meta{font-size:11px;color:var(--ch-dim);text-align:right;padding:5px 6px 0;min-height:19px}
+
+/* Modo terminal: la conversación cede el sitio al panel real */
+body.chat-term #ch-scroll,body.chat-term #ch-foot{visibility:hidden}
+

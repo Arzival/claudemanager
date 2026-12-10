@@ -24,7 +24,8 @@ const FLUSH_MS = 16; // coalesce PTY output into one broadcast per frame
 // State lives OUTSIDE the repo (~/.claudemanager) so updating the project
 // (git clean, zip overwrite, discard changes…) can never wipe the sessions
 // or the cached usage %. Legacy in-repo files are migrated on first boot.
-const DATA_DIR = path.join(require('os').homedir(), '.claudemanager');
+// CLAUDEMANAGER_DATA permite levantar una copia de pruebas sin tocar el estado real.
+const DATA_DIR = process.env.CLAUDEMANAGER_DATA || path.join(require('os').homedir(), '.claudemanager');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 const CONFIG_FILE = path.join(DATA_DIR, 'sessions.json');
 const LEGACY_CONFIG = path.join(__dirname, 'sessions.json');
@@ -939,6 +940,136 @@ function startResponseWatch(ws, sessionId) {
   respWatchers.set(ws, w);
 }
 
+// ── Vista de chat: el transcript de la sesión como conversación ──
+// El cliente abre una sesión en la vista de chat y el servidor le manda el
+// historial reciente del JSONL de Claude Code y después solo lo que se va
+// escribiendo. Un vigilante por cliente WS (solo hay un chat abierto a la vez).
+const CHAT_TAIL = 4 * 1024 * 1024;  // historial inicial: la cola del transcript
+const CHAT_MAX_EVENTS = 400;
+const chatWatchers = new Map(); // ws -> watcher
+
+// Claude Code publica ~/.claude/sessions/<pid>.json con el sessionId vivo de
+// cada proceso: es lo único que distingue varias sesiones en la misma carpeta.
+function claudeProcInfo(pid) {
+  if (!pid) return null;
+  const home = process.env.HOME || process.env.USERPROFILE || '';
+  try { return JSON.parse(fs.readFileSync(path.join(home, '.claude', 'sessions', pid + '.json'), 'utf8')); }
+  catch { return null; }
+}
+function chatTranscriptFor(s) {
+  const info = claudeProcInfo(s.proc && s.proc.pid);
+  if (info && info.sessionId) {
+    const f = path.join(claudeProjectDir(info.cwd || s.cwd), info.sessionId + '.jsonl');
+    return { file: fs.existsSync(f) ? f : null, status: info.status || '', claude: true };
+  }
+  return { file: null, status: '', claude: false };
+}
+
+function chatToolSummary(input) {
+  if (!input || typeof input !== 'object') return '';
+  const v = input.command || input.file_path || input.pattern || input.description ||
+            input.query || input.url || input.prompt || input.skill || '';
+  return String(v).replace(/\s+/g, ' ').slice(0, 160);
+}
+// Texto que escribió la persona; fuera lo que inyecta el propio Claude Code
+function chatUserText(t) {
+  t = String(t || '');
+  const cmd = t.match(/<command-name>([^<]+)<\/command-name>/);
+  if (cmd) {
+    const args = t.match(/<command-args>([^<]*)<\/command-args>/);
+    return (cmd[1] + ' ' + (args ? args[1] : '')).trim();
+  }
+  if (/^\s*<(local-command|system-reminder|task-notification|command-message|bash-|user-prompt-submit-hook)/.test(t)) return '';
+  if (/^\s*Caveat: The messages below/.test(t)) return '';
+  return t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
+          .replace(/<\/?pasted_content[^>]*>/g, '').trim(); // texto pegado: se queda el contenido, no la etiqueta
+}
+function chatEventsOf(obj) {
+  const out = [];
+  if (!obj || obj.isSidechain || obj.isMeta || !obj.message) return out;
+  const ts = Date.parse(obj.timestamp) || 0;
+  const content = obj.message.content;
+  if (obj.type === 'user') {
+    if (typeof content === 'string') {
+      const text = chatUserText(content);
+      if (text) out.push({ k: 'u', text, ts });
+    } else if (Array.isArray(content)) {
+      const parts = [];
+      for (const c of content) {
+        if (c.type === 'text') { const t = chatUserText(c.text); if (t) parts.push(t); }
+        else if (c.type === 'image') parts.push('[imagen]');
+        else if (c.type === 'tool_result') out.push({ k: 'res', id: c.tool_use_id, err: !!c.is_error });
+      }
+      if (parts.length) out.push({ k: 'u', text: parts.join('\n'), ts });
+    }
+  } else if (obj.type === 'assistant' && Array.isArray(content)) {
+    for (const c of content) {
+      if (c.type === 'text' && c.text && c.text.trim()) out.push({ k: 'a', text: c.text, ts });
+      else if (c.type === 'tool_use') out.push({ k: 'tool', id: c.id, name: c.name, sum: chatToolSummary(c.input) });
+    }
+  }
+  return out;
+}
+function chatReadEvents(file, from, w, dropFirst) {
+  const st = fs.statSync(file);
+  const buf = Buffer.alloc(st.size - from);
+  const fd = fs.openSync(file, 'r');
+  try { fs.readSync(fd, buf, 0, buf.length, from); } finally { fs.closeSync(fd); }
+  w.pos = st.size;
+  const lines = (w.leftover + buf.toString('utf8')).split('\n');
+  if (dropFirst) lines.shift(); // se entró a mitad de línea
+  w.leftover = lines.pop();     // línea a medio escribir: se completa en la siguiente lectura
+  const events = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    try { events.push(...chatEventsOf(JSON.parse(line))); } catch {}
+  }
+  return events;
+}
+
+function stopChatWatch(ws) {
+  const w = chatWatchers.get(ws);
+  if (!w) return;
+  clearInterval(w.timer);
+  chatWatchers.delete(ws);
+}
+function startChatWatch(ws, sessionId) {
+  stopChatWatch(ws);
+  if (!sessions.has(sessionId)) return;
+  const w = { sessionId, file: undefined, pos: 0, leftover: '', status: null, timer: null };
+  const send = m => { if (ws.readyState === 1) ws.send(JSON.stringify({ ...m, sessionId })); };
+  const tick = () => {
+    try {
+      const s = sessions.get(sessionId);
+      if (!s) return stopChatWatch(ws);
+      const t = chatTranscriptFor(s);
+      if (t.file !== w.file) { // primera vez, o el sessionId cambió (/clear, /resume)
+        w.file = t.file; w.leftover = ''; w.pos = 0;
+        let events = [];
+        if (t.file) {
+          const skip = Math.max(0, fs.statSync(t.file).size - CHAT_TAIL);
+          events = chatReadEvents(t.file, skip, w, skip > 0).slice(-CHAT_MAX_EVENTS);
+        }
+        send({ type: 'chat-history', events, claude: t.claude });
+      } else if (t.file) {
+        const size = fs.statSync(t.file).size;
+        if (size < w.pos) { w.file = undefined; return; } // se reescribió: recargar
+        if (size > w.pos) {
+          const events = chatReadEvents(t.file, w.pos, w, false);
+          if (events.length) send({ type: 'chat-append', events });
+        }
+      }
+      if (t.status !== w.status) { w.status = t.status; send({ type: 'chat-state', status: t.status }); }
+    } catch (err) { console.error('[chat]', err.message); }
+  };
+  w.timer = setInterval(tick, 600);
+  chatWatchers.set(ws, w);
+  tick();
+}
+
+// ── Orquestación (chat director): API local /api/orq/* ─────────
+const orq = require('./lib/orq')({ DATA_DIR, sessions, buffers, claudeProcInfo, chatTranscriptFor, chatEventsOf });
+
 // ── Resolución de rutas de archivos arrastrados ───────────────
 // El navegador nunca revela la ruta original de lo que arrastras (seguridad
 // web), pero sí el nombre, tamaño y contenido. Como el servidor corre en la
@@ -1309,6 +1440,9 @@ const server = http.createServer((req, res) => {
       res.end(data);
     });
 
+  } else if (ruta.startsWith('/api/orq/')) {
+    orq.http(req, res);
+
   } else if (req.url.startsWith('/api/push/')) {
     // Alta/baja de dispositivos para notificaciones.
     const accion = req.url.slice('/api/push/'.length).split('?')[0];
@@ -1426,7 +1560,7 @@ wss.on('connection', (ws) => {
     } else if (type === 'list') {
       const list = [];
       for (const [id, s] of sessions)
-        list.push({ id, name: s.name, cwd: s.cwd, status: s.status, cols: s.cols || 80, rows: s.rows || 24, subtitle: s.subtitle || '', voice: s.voice || '' });
+        list.push({ id, name: s.name, cwd: s.cwd, status: s.status, cols: s.cols || 80, rows: s.rows || 24, subtitle: s.subtitle || '', voice: s.voice || '', toolId: s.toolId || '' });
       ws.send(JSON.stringify({ type: 'sessions', sessions: list }));
       for (const [id, buf] of buffers)
         if (buf.length) ws.send(JSON.stringify({ type: 'output', sessionId: id, data: buf.join('') }));
@@ -1585,7 +1719,7 @@ wss.on('connection', (ws) => {
       if (!config.sessions) config.sessions = [];
       config.sessions.push({ id, name: cfg.name, command: cfg.command, args: cfg.args, cwd: cfg.cwd, cols: cfg.cols, rows: cfg.rows, toolId: cfg.toolId });
       saveConfig();
-      broadcast({ type: 'session-added', session: { id, name: cfg.name, cwd: cfg.cwd, status: 'running', cols: cfg.cols, rows: cfg.rows } });
+      broadcast({ type: 'session-added', session: { id, name: cfg.name, cwd: cfg.cwd, status: 'running', cols: cfg.cols, rows: cfg.rows, toolId: cfg.toolId } });
 
       // Fallback for tools without addDirFlag: send context as text
       if (contextPaths && contextPaths.length > 0 && !tool?.addDirFlag) {
@@ -1722,6 +1856,12 @@ wss.on('connection', (ws) => {
     } else if (type === 'stop-watch') {
       stopResponseWatch(ws, false);
 
+    } else if (type === 'chat-open') {
+      startChatWatch(ws, sessionId);
+
+    } else if (type === 'chat-close') {
+      stopChatWatch(ws);
+
     } else if (type === 'voice-audio') {
       transcribe(msg.audio, (text, error) => {
         if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'voice-text', text, error }));
@@ -1785,8 +1925,8 @@ wss.on('connection', (ws) => {
     }
   });
 
-  ws.on('close', () => { clients.delete(ws); stopResponseWatch(ws, false); dictations.delete(ws); });
-  ws.on('error', () => { clients.delete(ws); stopResponseWatch(ws, false); dictations.delete(ws); });
+  ws.on('close', () => { clients.delete(ws); stopResponseWatch(ws, false); stopChatWatch(ws); dictations.delete(ws); });
+  ws.on('error', () => { clients.delete(ws); stopResponseWatch(ws, false); stopChatWatch(ws); dictations.delete(ws); });
 });
 
 push.init();

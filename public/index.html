@@ -27,6 +27,7 @@
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <link rel="stylesheet" href="css/main.css">
 <link rel="stylesheet" href="css/movil.css">
+<link rel="stylesheet" href="css/chat.css">
 </head>
 <body>
 <header>
@@ -34,6 +35,7 @@
   <div class="hbar">
     <div class="hitem"><span class="hlabel">NET</span><span id="conn">◉ OFFLINE</span></div>
     <div class="hitem"><span id="clock"></span></div>
+    <button class="hbtn" id="btn-chat" title="Alterna entre el tablero de terminales y la vista de chat">💬 CHAT</button>
     <button class="hbtn" id="btn-open">＋ OPEN PROJECT</button>
     <button class="hbtn" id="btn-stats" title="Consumo histórico: tokens, modelos y valor API equivalente">📊 STATS</button>
     <button class="hbtn" id="btn-cmds" title="Historial de comandos: buscar, editar y borrar">⌨ CMDS</button>
@@ -49,6 +51,33 @@
   <div id="ws-tabs"></div>
 </div>
 <div id="grid-wrap"><div id="canvas"></div></div>
+<div id="chat-view">
+  <aside id="ch-side">
+    <button class="ch-new" id="ch-new">＋ Nueva sesión</button>
+    <div id="ch-list"></div>
+    <button class="ch-new ch-ghost" id="ch-new-ws">＋ Espacio de trabajo</button>
+  </aside>
+  <section id="ch-main">
+    <div id="ch-head">
+      <div id="ch-title-wrap"><div id="ch-title"></div><div id="ch-sub"></div></div>
+      <span id="ch-branch"></span>
+      <div id="ch-seg">
+        <button id="ch-mode-chat" class="on">Chat</button>
+        <button id="ch-mode-term">Terminal</button>
+      </div>
+    </div>
+    <div id="ch-scroll"><div id="ch-msgs"></div></div>
+    <div id="ch-foot">
+      <div id="ch-wait" style="display:none">Claude parece esperar una confirmación en la terminal <button id="ch-wait-btn">Ver terminal</button></div>
+      <div id="ch-comp">
+        <textarea id="ch-input" rows="1" placeholder="Escribe un mensaje…  (Enter envía, Shift+Enter salto de línea)"></textarea>
+        <button id="ch-stop" title="Interrumpir (Esc)" style="display:none">■</button>
+        <button id="ch-send" title="Enviar">➤</button>
+      </div>
+      <div id="ch-meta"></div>
+    </div>
+  </section>
+</div>
 <div id="status-bar">
   <span class="sb-label" id="sb-win-label">Sesión</span>
   <div id="sb-win-wrap" title="Consumo global de tu sesión de 5h (todas tus consolas, todos los modelos)"><div id="sb-win-bar"></div></div>
@@ -409,5 +438,6 @@
 <script src="js/14-movil.js"></script>
 <script src="js/15-notificaciones.js"></script>
 <script src="js/16-diagnostico.js"></script>
+<script src="js/17-chat.js"></script>
 </body>
 </html>
