@@ -85,17 +85,23 @@ gridWrap.addEventListener('contextmenu', e => {
   // Solo sobre el tablero vacío — el clic derecho en paneles/terminales no se toca
   if (e.target !== gridWrap && e.target !== canvas) return;
   e.preventDefault();
-  closeSpawnMenu();
   // El futuro panel nace con su esquina donde está el cursor (incluye scroll)
   const r = gridWrap.getBoundingClientRect();
-  spawnPos = {
+  openSpawnMenu(e.clientX, e.clientY, {
     x: Math.max(0, Math.round(e.clientX - r.left + gridWrap.scrollLeft)),
     y: Math.max(0, Math.round(e.clientY - r.top + gridWrap.scrollTop)),
-  };
+  });
+});
+
+// Abre el menú en (x, y) de la pantalla. `pos` es dónde nace el panel en el
+// tablero; sin él (p. ej. desde el panel «Director») va al lugar por defecto.
+function openSpawnMenu(x, y, pos) {
+  closeSpawnMenu();
+  spawnPos = pos || null;
   const m = document.createElement('div');
   m.id = 'spawn-menu';
-  m.style.left = Math.min(e.clientX, innerWidth - 250) + 'px';
-  m.style.top = Math.min(e.clientY, innerHeight - 340) + 'px';
+  m.style.left = Math.max(0, Math.min(x, innerWidth - 250)) + 'px';
+  m.style.top = Math.max(0, Math.min(y, innerHeight - 340)) + 'px';
   spawnMenuEl = m;
   spawnCtx.clear(); // el contexto marcado es por lanzamiento, no persiste
   renderSpawnMenu();
@@ -138,4 +144,4 @@ gridWrap.addEventListener('contextmenu', e => {
   });
   document.body.appendChild(m);
   setTimeout(() => document.addEventListener('mousedown', spawnMenuAway), 0);
-});
+}

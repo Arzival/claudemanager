@@ -17,8 +17,33 @@
 #dir-limite{flex:1;font-size:11px;color:#7f95a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dir-limite b{color:#c8d8e8;font-weight:normal}
 #dir-limite b.alto{color:var(--yellow)}#dir-limite b.tope{color:var(--pink)}
-#dir-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:12px}
-.dir-col{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px}
+#dir-body{flex:1;min-height:0;display:flex}
+.dir-col{min-height:0;min-width:0;display:flex;flex-direction:column}
+#dir-c1{width:var(--dir-c1,420px);flex-shrink:0}
+#dir-c2{flex:1;min-width:220px}
+#dir-c3{width:var(--dir-c3,38vw);flex-shrink:0}
+.dir-sec{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px;flex:1}
+#dir-s-ok{flex:0 0 var(--dir-ok,34%)}
+/* Divisores: se arrastran para dar a cada sección el tamaño que quieras */
+.dir-split{flex-shrink:0;position:relative;user-select:none}
+.dir-split::after{content:'';position:absolute;background:rgba(0,245,255,.14);transition:background .15s}
+.dir-split:hover::after,.dir-split.drag::after{background:var(--cyan)}
+.dir-split-v{width:12px;cursor:col-resize}
+.dir-split-v::after{left:5px;top:0;bottom:0;width:2px}
+.dir-split-h{height:12px;cursor:row-resize}
+.dir-split-h::after{top:5px;left:0;right:0;height:2px}
+body.dir-drag{user-select:none}
+body.dir-drag .panel{pointer-events:none !important}
+/* Consola del director: el panel real del tablero se monta sobre este hueco */
+.dir-term-hdr{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+#dir-term-sel{background:#07071a;border:1px solid rgba(0,245,255,.25);color:#c8d8e8;font-family:inherit;font-size:11px;
+  padding:2px 4px;letter-spacing:0;max-width:260px}
+#dir-term-slot{flex:1;min-height:0;border:1px solid rgba(0,245,255,.22);background:#07071a;display:flex;
+  align-items:center;justify-content:center}
+#canvas .panel.dir-focus{position:fixed !important;left:var(--dt-x) !important;top:var(--dt-y) !important;
+  width:var(--dt-w) !important;height:var(--dt-h) !important;visibility:visible !important;
+  pointer-events:auto !important;z-index:610 !important;border:0;box-shadow:none;opacity:1 !important}
+#canvas .panel.dir-focus::before,#canvas .panel.dir-focus .ph,#canvas .panel.dir-focus .rh{display:none}
 .dir-hdr{color:rgba(0,245,255,.55);font-size:9px;letter-spacing:3px;margin-top:6px;flex-shrink:0}
 .dir-hdr span{color:#7f95a8;letter-spacing:0;font-size:10px;margin-left:6px}
 .dir-vacio{color:#4d6072;font-size:11px;padding:6px 2px}
@@ -65,7 +90,25 @@
 .dir-enc.abierto .dir-enc-i,.dir-enc.abierto .dir-enc-r{display:block}
 
 @media (max-width:760px){
-  #dir-body{grid-template-columns:minmax(0,1fr);overflow-y:auto;display:flex;flex-direction:column}
-  .dir-col{overflow:visible;flex-shrink:0}
+  #dir-body{overflow-y:auto;flex-direction:column}
+  .dir-col,#dir-c1,#dir-c2{width:auto;flex:none}
+  .dir-sec,#dir-s-ok{overflow:visible;flex:none}
+  .dir-split,#dir-c3{display:none}
   #dir-limite{white-space:normal}
 }
+body.movil .dir-split,body.movil #dir-c3{display:none}
+
+/* Lanzar consolas desde aquí y fondo del panel */
+#dir-nueva{float:right;background:transparent;border:1px solid rgba(0,245,255,.3);color:var(--cyan);font-family:inherit;
+  font-size:9px;letter-spacing:1px;padding:2px 8px;cursor:pointer;margin-top:-3px}
+#dir-nueva:hover{background:rgba(0,245,255,.12)}
+#dir-view.con-fondo{background-image:linear-gradient(rgba(4,4,15,.5),rgba(4,4,15,.5)),var(--dir-bg);
+  background-size:cover;background-position:center;background-repeat:no-repeat}
+#dir-view.con-fondo .dir-card{background:rgba(7,7,26,.84)}
+#dir-view.con-fondo #dir-term-slot{background:rgba(7,7,26,.6)}
+#dir-view.con-fondo .dir-hdr{color:rgba(0,245,255,.85);text-shadow:0 1px 3px #000}
+#dir-fondo-menu{position:fixed;z-index:950;width:340px;max-height:60vh;overflow-y:auto;background:#07071a;
+  border:1px solid rgba(0,245,255,.4);box-shadow:0 8px 24px rgba(0,0,0,.6);padding:10px;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#dir-fondo-menu .bg-empty{font-family:inherit}
+body.movil #dir-nueva{display:none}

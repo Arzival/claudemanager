@@ -57,19 +57,33 @@
   <div id="dir-top">
     <span id="dir-title">🎬 DIRECTOR</span>
     <span id="dir-limite"></span>
+    <button class="st-btn" id="dir-fondo" title="Fondo del panel Director">🖼 FONDO</button>
     <button class="st-btn" id="dir-reporte" title="Le pide al director el reporte de hoy">📋 PEDIR REPORTE</button>
     <button class="st-btn st-close" id="dir-close">✕ CERRAR</button>
   </div>
   <div id="dir-body">
-    <div class="dir-col">
-      <div class="dir-hdr">NECESITA TU OK <span id="dir-n-ok"></span></div>
-      <div id="dir-oks"></div>
-      <div class="dir-hdr">CONSOLAS <span id="dir-n-con"></span></div>
-      <div id="dir-consolas"></div>
+    <div class="dir-col" id="dir-c1">
+      <div class="dir-sec" id="dir-s-ok">
+        <div class="dir-hdr">NECESITA TU OK <span id="dir-n-ok"></span></div>
+        <div id="dir-oks"></div>
+      </div>
+      <div class="dir-split dir-split-h" data-split="ok" title="Arrastra para ajustar · doble clic para restablecer"></div>
+      <div class="dir-sec" id="dir-s-con">
+        <div class="dir-hdr">CONSOLAS <span id="dir-n-con"></span><button id="dir-nueva" title="Lanzar una consola (también con clic derecho en esta sección)">＋ LANZAR</button></div>
+        <div id="dir-consolas"></div>
+      </div>
     </div>
-    <div class="dir-col">
-      <div class="dir-hdr">ENCARGOS <span id="dir-n-enc"></span></div>
-      <div id="dir-encargos"></div>
+    <div class="dir-split dir-split-v" data-split="c1" title="Arrastra para ajustar · doble clic para restablecer"></div>
+    <div class="dir-col" id="dir-c3">
+      <div class="dir-hdr dir-term-hdr">CONSOLA <select id="dir-term-sel" title="Consola que se muestra aquí"></select></div>
+      <div id="dir-term-slot"><div class="dir-vacio" id="dir-term-vacio">No hay una consola del director abierta. Elige otra arriba.</div></div>
+    </div>
+    <div class="dir-split dir-split-v" data-split="c3" title="Arrastra para ajustar · doble clic para restablecer"></div>
+    <div class="dir-col" id="dir-c2">
+      <div class="dir-sec">
+        <div class="dir-hdr">ENCARGOS <span id="dir-n-enc"></span></div>
+        <div id="dir-encargos"></div>
+      </div>
     </div>
   </div>
 </div>
