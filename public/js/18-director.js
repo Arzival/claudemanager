@@ -11,6 +11,7 @@ const dirBorradores = {};        // id de pendiente -> comentario a medio escrib
 function dirPedir() { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'orq-get' })); }
 function dirOpen() {
   dirView.classList.add('open');
+  dirAplicarLay(); // ya abierto se conoce el ancho real del panel
   dirPedir();
   clearInterval(dirPoll);
   dirPoll = setInterval(dirPedir, 3000); // los estados de consola cambian sin avisar
@@ -27,13 +28,35 @@ function dirClose() {
 const DIR_LAY_KEY = 'claudemgr-dir-layout';
 let dirLay = {};
 try { dirLay = JSON.parse(localStorage.getItem(DIR_LAY_KEY)) || {}; } catch {}
+// Las medidas se guardan junto con el tamaño de la ventana donde se pusieron
+// (W, H). En otra pantalla se escalan en proporción y se recortan para que las
+// tres columnas quepan: lo acomodado en el monitor ancho no desborda la laptop.
+function dirMedidas() {
+  const W = window.innerWidth, H = window.innerHeight;
+  const m = {};
+  for (const k of ['c1', 'c3']) if (dirLay[k]) m[k] = Math.max(200, Math.round(dirLay[k] * (dirLay.W ? W / dirLay.W : 1)));
+  if (dirLay.ok) m.ok = Math.max(60, Math.round(dirLay.ok * (dirLay.H ? H / dirLay.H : 1)));
+  // Ancho libre para las dos columnas con medida: menos márgenes, divisores y los 220 px de Encargos
+  const cuerpo = document.getElementById('dir-body').getBoundingClientRect().width || W;
+  const libre = cuerpo - 244;
+  const c1 = m.c1 || 420, c3 = m.c3 || Math.round(W * 0.38);
+  if (c1 + c3 > libre) {
+    // No caben: las dos se encogen en la misma proporción
+    m.c1 = Math.max(200, Math.round(c1 * libre / (c1 + c3)));
+    m.c3 = Math.max(200, libre - m.c1);
+  }
+  if (m.ok) m.ok = Math.min(m.ok, Math.max(60, H - 220));
+  return m;
+}
 function dirAplicarLay() {
+  const m = dirMedidas();
   for (const k of ['c1', 'c3', 'ok']) {
-    if (dirLay[k]) dirView.style.setProperty('--dir-' + k, dirLay[k] + 'px');
+    if (m[k]) dirView.style.setProperty('--dir-' + k, m[k] + 'px');
     else dirView.style.removeProperty('--dir-' + k);
   }
 }
 dirAplicarLay();
+window.addEventListener('resize', dirAplicarLay);
 dirView.querySelectorAll('.dir-split').forEach(sp => {
   const k = sp.dataset.split;
   const el = document.getElementById(k === 'ok' ? 'dir-s-ok' : 'dir-' + k);
@@ -42,6 +65,10 @@ dirView.querySelectorAll('.dir-split').forEach(sp => {
     const r = el.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
     const body = document.getElementById('dir-body').getBoundingClientRect();
     sp.classList.add('drag'); document.body.classList.add('dir-drag');
+    // Lo guardado pasa a la escala de esta ventana antes de cambiarlo
+    const m = dirMedidas();
+    for (const q of ['c1', 'c3', 'ok']) if (dirLay[q]) dirLay[q] = m[q];
+    dirLay.W = window.innerWidth; dirLay.H = window.innerHeight;
     const onMove = e => {
       let v;
       if (k === 'ok') v = Math.min(body.height - 120, r.height + e.clientY - sy);
@@ -145,8 +172,10 @@ function dirRender() {
   const pend = st.oks.filter(o => o.estado === 'pendiente');
   document.getElementById('dir-n-ok').textContent = pend.length || '';
   if (!oks.contains(document.activeElement)) {
-    oks.innerHTML = st.oks.length ? '' : '<div class="dir-vacio">Nada espera tu OK.</div>';
-    for (const o of st.oks) {
+    // Lo ya resuelto solo se queda una hora, como constancia; después sale de la lista
+    const visibles = st.oks.filter(o => o.estado === 'pendiente' || Date.now() - (o.resuelto || 0) < 3600000);
+    oks.innerHTML = visibles.length ? '' : '<div class="dir-vacio">Nada espera tu OK.</div>';
+    for (const o of visibles) {
       const el = document.createElement('div');
       el.className = 'dir-card dir-ok' + (o.estado === 'pendiente' ? '' : ' res');
       el.innerHTML = `<div class="dir-ok-q">${escHtml(o.pregunta)}</div>` +
@@ -172,16 +201,8 @@ function dirRender() {
     }
   }
 
-  // Consolas: primero las que necesitan atención
-  const orden = { 'esperando permiso': 0, atorada: 1, ocupada: 2, libre: 3, cerrada: 4 };
-  const cons = [...st.consolas].sort((a, b) => (orden[a.estado] ?? 9) - (orden[b.estado] ?? 9));
-  document.getElementById('dir-n-con').textContent = cons.length;
-  document.getElementById('dir-consolas').innerHTML = cons.map(c =>
-    `<div class="dir-card dir-con" data-id="${escHtml(c.id)}" title="${escHtml(c.carpeta)}">
-       <span class="dir-est ${dirClase(c.estado)}">${escHtml(c.estado)}</span>
-       <span class="dir-con-n">${escHtml(c.nombre)}${c.nombre !== c.proyecto ? `<small>${escHtml(c.proyecto)}</small>` : ''}${c.refuerzoDe ? '<small>refuerzo</small>' : ''}</span>
-       <span class="dir-con-m">${c.encargoAbierto ? `#${c.encargoAbierto} · ` : ''}${escHtml(c.herramienta === 'claude' ? dirModelo(c.modelo) : c.herramienta)}</span>
-     </div>`).join('') || '<div class="dir-vacio">Sin consolas.</div>';
+  // Consolas: agrupadas por workspace, en el orden que tú les des (se arrastran)
+  dirPintarConsolas();
 
   // Encargos, del más nuevo al más viejo
   document.getElementById('dir-n-enc').textContent = st.encargos.length || '';
@@ -204,11 +225,210 @@ document.getElementById('dir-encargos').addEventListener('click', e => {
   if (dirAbiertos.has(n)) dirAbiertos.delete(n); else dirAbiertos.add(n);
   card.classList.toggle('abierto');
 });
+// ── Lista de consolas por workspace ───────────────────────────
+// Los grupos siguen el orden de las pestañas del tablero y cada consola el
+// orden propio de su workspace (wsOrdered). Arrastrar una fila la cambia de
+// lugar o de workspace; soltarla sobre el título de un grupo la manda al final.
+const dirConsolasEl = document.getElementById('dir-consolas');
+const dirGruposCerrados = new Set();
+try { JSON.parse(localStorage.getItem('claudemgr-dir-grupos') || '[]').forEach(n => dirGruposCerrados.add(n)); } catch {}
+let dirArrastre = null, dirConsolasHtml = '';
+function dirPintarConsolas() {
+  const st = dirState;
+  if (!st || dirArrastre) return; // repintar a media arrastrada la cancelaría
+  const porId = {};
+  st.consolas.forEach(c => { porId[c.id] = c; });
+  const vistos = new Set(), grupos = [];
+  for (const name of Object.keys(wsStore.workspaces)) {
+    const ids = wsOrdered(name).filter(id => porId[id]);
+    ids.forEach(id => vistos.add(id));
+    grupos.push({ name, ids });
+  }
+  const sueltas = st.consolas.filter(c => !vistos.has(c.id)).map(c => c.id);
+  if (sueltas.length) grupos.push({ name: 'SIN ESPACIO', ids: sueltas, suelto: true });
+  document.getElementById('dir-n-con').textContent = st.consolas.length;
+  const fila = c =>
+    `<div class="dir-card dir-con" draggable="true" data-id="${escHtml(c.id)}" title="${escHtml(c.carpeta)}">
+       <span class="dir-est ${dirClase(c.estado)}">${escHtml(c.estado)}</span>
+       <span class="dir-con-n">${escHtml(c.nombre)}${c.nombre !== c.proyecto ? `<small>${escHtml(c.proyecto)}</small>` : ''}${c.refuerzoDe ? '<small>refuerzo</small>' : ''}</span>
+       <span class="dir-con-m">${c.encargoAbierto ? `#${c.encargoAbierto} · ` : ''}${escHtml(c.herramienta === 'claude' ? dirModeloVisto(c) : c.herramienta)}</span>
+       <button class="dir-con-op" title="Nombre, modelo, mover, cerrar…">⋯</button>
+     </div>`;
+  const html = grupos.map(g => {
+    const cerrado = dirGruposCerrados.has(g.name);
+    // Con el grupo cerrado, que no se te pase una consola que te necesita
+    const ojo = g.ids.filter(id => ['esperando permiso', 'atorada'].includes(porId[id].estado)).length;
+    return `<div class="dir-grupo${g.name === wsStore.active ? ' activo' : ''}${cerrado ? ' cerrado' : ''}${g.suelto ? ' suelto' : ''}" data-ws="${escHtml(g.name)}">
+        <span class="dir-grupo-c">▼</span><span class="dir-grupo-n">${escHtml(g.name)}</span>
+        ${ojo ? `<span class="dir-grupo-ojo">${ojo} te necesita${ojo > 1 ? 'n' : ''}</span>` : ''}<span class="dir-grupo-k">${g.ids.length}</span></div>` +
+      (cerrado ? '' : g.ids.map(id => fila(porId[id])).join(''));
+  }).join('') || '<div class="dir-vacio">Sin consolas.</div>';
+  if (html === dirConsolasHtml) return;
+  dirConsolasHtml = html;
+  dirConsolasEl.innerHTML = html;
+}
+document.addEventListener('ws-changed', () => { if (dirView.classList.contains('open')) dirPintarConsolas(); });
+
+const dirQuitarMarcas = () => dirConsolasEl.querySelectorAll('.drop-antes, .drop-despues, .drop-en')
+  .forEach(x => x.classList.remove('drop-antes', 'drop-despues', 'drop-en'));
+// Dónde caería lo arrastrado: { ws, antes } — `antes` es el id que le seguiría
+function dirDestino(e) {
+  const row = e.target.closest('.dir-con'), grupo = e.target.closest('.dir-grupo');
+  if (grupo) return grupo.classList.contains('suelto') ? null : { el: grupo, ws: grupo.dataset.ws, antes: null, marca: 'drop-en' };
+  if (!row || row.dataset.id === dirArrastre) return null;
+  let g = row.previousElementSibling;
+  while (g && !g.classList.contains('dir-grupo')) g = g.previousElementSibling;
+  if (!g || g.classList.contains('suelto')) return null;
+  const r = row.getBoundingClientRect(), arriba = e.clientY < r.top + r.height / 2;
+  let sig = row.nextElementSibling;
+  if (sig && !sig.classList.contains('dir-con')) sig = null;
+  return { el: row, ws: g.dataset.ws, antes: arriba ? row.dataset.id : (sig ? sig.dataset.id : null), marca: arriba ? 'drop-antes' : 'drop-despues' };
+}
+dirConsolasEl.addEventListener('dragstart', e => {
+  const row = e.target.closest('.dir-con');
+  if (!row) return;
+  dirArrastre = row.dataset.id;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', row.dataset.id);
+  setTimeout(() => row.classList.add('arrastrando'), 0);
+});
+dirConsolasEl.addEventListener('dragover', e => {
+  if (!dirArrastre) return;
+  const d = dirDestino(e);
+  dirQuitarMarcas();
+  if (!d) return;
+  e.preventDefault();
+  d.el.classList.add(d.marca);
+});
+dirConsolasEl.addEventListener('drop', e => {
+  if (!dirArrastre) return;
+  const d = dirDestino(e), id = dirArrastre;
+  if (!d) return;
+  e.preventDefault();
+  dirArrastre = null; dirQuitarMarcas();
+  if (d.antes === id) return;
+  dirGruposCerrados.delete(d.ws);
+  moveSessionToWorkspace(id, d.ws, d.antes); // avisa 'ws-changed' y la lista se repinta
+  // La consola montada en «Consola» pudo quedar oculta o visible en el tablero: se recoloca
+  dirConId = null; dirMontarConsola(false);
+});
+dirConsolasEl.addEventListener('dragend', () => {
+  dirArrastre = null; dirQuitarMarcas();
+  dirConsolasEl.querySelectorAll('.arrastrando').forEach(x => x.classList.remove('arrastrando'));
+  dirPintarConsolas();
+});
+
+// ── Opciones de una consola: nombre, modelo, cerrar ───────────
+// Menú aparte de la lista (la lista se repinta cada 3 s y se llevaría el foco).
+const DIR_MODELOS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['claude-fable-5-2', 'Fable']];
+const dirModeloPedido = {}; // id -> modelo recién pedido; el real llega hasta que la consola contesta algo
+function dirModeloVisto(c) {
+  const p = dirModeloPedido[c.id];
+  if (!p) return dirModelo(c.modelo);
+  const clave = p.m.replace(/^claude-/, '').split('-')[0];
+  // Se quita el aviso cuando el modelo real ya coincide, o a los 10 min
+  if ((String(c.modelo || '').includes(clave) && Date.now() - p.ts > 5000) || Date.now() - p.ts > 600000) {
+    delete dirModeloPedido[c.id]; return dirModelo(c.modelo);
+  }
+  return clave + ' (pedido)';
+}
+function dirCerrarMenuCon() {
+  document.getElementById('dir-con-menu')?.remove();
+  document.removeEventListener('mousedown', dirMenuConFuera);
+}
+function dirMenuConFuera(e) { if (!e.target.closest('#dir-con-menu')) dirCerrarMenuCon(); }
+function dirMenuCon(id, x, y) {
+  dirCerrarMenuCon(); closeSpawnMenu();
+  const c = ((dirState && dirState.consolas) || []).find(c => c.id === id);
+  if (!c) return;
+  const m = document.createElement('div');
+  m.id = 'dir-con-menu';
+  m.style.left = Math.max(0, Math.min(x, innerWidth - 270)) + 'px';
+  m.style.top = Math.max(0, Math.min(y, innerHeight - 330)) + 'px';
+  const esClaude = c.herramienta === 'claude';
+  m.innerHTML =
+    `<div class="vm-hdr">${escHtml(c.nombre)}${c.nombre !== c.proyecto ? ' · ' + escHtml(c.proyecto) : ''}</div>
+     <div class="dir-cm-nom"><input type="text" maxlength="40" placeholder="nombre de la consola" value="${escHtml(c.nota || '')}"><button>GUARDAR</button></div>` +
+    (esClaude
+      ? `<div class="vm-hdr">MODELO${c.estado === 'libre' ? '' : ' — espera a que esté libre'}</div>` +
+        DIR_MODELOS.map(([v, n]) => {
+          const actual = String(c.modelo || '').includes(v.replace(/^claude-/, '').split('-')[0]);
+          return `<div class="vm-item dir-cm-mod${actual ? ' sel' : ''}${c.estado === 'libre' ? '' : ' off'}" data-m="${v}">${actual ? '◉' : '○'} ${n}</div>`;
+        }).join('')
+      : '') +
+    `<div class="vm-hdr">CONSOLA</div>
+     <div class="vm-item dir-cm-ver">▸ Mostrar aquí, en «Consola»</div>
+     <div class="vm-item dir-cm-ir">↗ Ir a ella en el tablero</div>
+     <div class="vm-item dir-cm-mover">⇄ Mover a otro espacio…</div>
+     <div class="vm-item dir-cm-cerrar">✕ Cerrar consola</div>`;
+  const inp = m.querySelector('input');
+  const guardarNombre = () => {
+    const subtitle = inp.value.trim();
+    ws.send(JSON.stringify({ type: 'save-subtitle', sessionId: id, subtitle }));
+    // El tablero de este navegador también muestra el nombre nuevo
+    const sub = document.querySelector(`.panel[data-id="${id}"] .ph-sub`);
+    if (sub) sub.textContent = subtitle;
+    if (typeof chatSess !== 'undefined' && chatSess[id]) chatSess[id].subtitle = subtitle;
+    dirCerrarMenuCon(); setTimeout(dirPedir, 150);
+  };
+  m.querySelector('.dir-cm-nom button').addEventListener('click', guardarNombre);
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') guardarNombre();
+    if (e.key === 'Escape') dirCerrarMenuCon();
+  });
+  m.addEventListener('click', e => {
+    const mod = e.target.closest('.dir-cm-mod');
+    if (mod) {
+      if (mod.classList.contains('off')) { vToast('La consola está trabajando; cambia el modelo cuando quede libre.'); return; }
+      // Se le escribe /model a la propia consola, igual que si lo teclearas
+      ws.send(JSON.stringify({ type: 'input', sessionId: id, data: '/model ' + mod.dataset.m }));
+      setTimeout(() => ws.send(JSON.stringify({ type: 'input', sessionId: id, data: '\r' })), 350);
+      // Y queda como su modelo fijo: al reiniciar el servicio abre con este
+      ws.send(JSON.stringify({ type: 'set-model', sessionId: id, model: mod.dataset.m }));
+      dirModeloPedido[id] = { m: mod.dataset.m, ts: Date.now() };
+      vToast(`Modelo de ${c.nombre}: ${mod.textContent.slice(2)}`);
+      dirCerrarMenuCon(); setTimeout(dirPedir, 150);
+    } else if (e.target.closest('.dir-cm-ver')) {
+      dirConElegida = id; dirSelFirma = '';
+      try { localStorage.setItem(DIR_CON_KEY, id); } catch {}
+      dirCerrarMenuCon(); dirMontarConsola(true);
+    } else if (e.target.closest('.dir-cm-mover')) {
+      const r = m.getBoundingClientRect();
+      dirCerrarMenuCon(); wsMoveMenu(id, r.left, r.top);
+    } else if (e.target.closest('.dir-cm-ir')) {
+      dirCerrarMenuCon(); dirIrAConsola(id);
+    } else if (e.target.closest('.dir-cm-cerrar')) {
+      dirCerrarMenuCon();
+      const aviso = c.estado === 'libre' ? '' : `\n\nOjo: está «${c.estado}»${c.encargoAbierto ? ` con el encargo #${c.encargoAbierto}` : ''}.`;
+      if (confirm(`¿Cerrar la consola «${c.nombre}»?${aviso}`)) {
+        ws.send(JSON.stringify({ type: 'close', sessionId: id }));
+        setTimeout(dirPedir, 300);
+      }
+    }
+  });
+  document.body.appendChild(m);
+  setTimeout(() => document.addEventListener('mousedown', dirMenuConFuera), 0);
+}
+
 // Clic en una consola: ir a ella en el tablero (en móvil esa navegación es de la vista móvil)
 document.getElementById('dir-consolas').addEventListener('click', e => {
+  const grupo = e.target.closest('.dir-grupo');
+  if (grupo) {
+    const n = grupo.dataset.ws;
+    if (dirGruposCerrados.has(n)) dirGruposCerrados.delete(n); else dirGruposCerrados.add(n);
+    try { localStorage.setItem('claudemgr-dir-grupos', JSON.stringify([...dirGruposCerrados])); } catch {}
+    dirPintarConsolas();
+    return;
+  }
   const row = e.target.closest('.dir-con');
-  if (!row || document.body.classList.contains('movil')) return;
-  const id = row.dataset.id;
+  if (!row) return;
+  const op = e.target.closest('.dir-con-op');
+  if (op) { const r = op.getBoundingClientRect(); dirMenuCon(row.dataset.id, r.right - 260, r.bottom + 2); return; }
+  if (document.body.classList.contains('movil')) return;
+  dirIrAConsola(row.dataset.id);
+});
+function dirIrAConsola(id) {
   const panel = document.querySelector(`.panel[data-id="${id}"]`);
   if (!panel) return;
   dirClose();
@@ -218,7 +438,7 @@ document.getElementById('dir-consolas').addEventListener('click', e => {
   raise(panel); setActiveSession(id);
   panel.scrollIntoView({ block: 'center', inline: 'center' });
   try { terms[id]?.focus(); } catch {}
-});
+}
 
 // ── Lanzar consolas desde el panel ────────────────────────────
 // Mismo menú del clic derecho del tablero. La consola nueva nace en el espacio
@@ -232,7 +452,9 @@ document.getElementById('dir-nueva').addEventListener('click', e => {
 document.getElementById('dir-s-con').addEventListener('contextmenu', e => {
   if (document.body.classList.contains('movil')) return;
   e.preventDefault();
-  dirLanzar(e.clientX, e.clientY);
+  const row = e.target.closest('.dir-con');
+  if (row) dirMenuCon(row.dataset.id, e.clientX, e.clientY);
+  else dirLanzar(e.clientX, e.clientY);
 });
 
 // ── Fondo del panel ───────────────────────────────────────────

@@ -33,7 +33,7 @@ function chatRenderSide(force) {
   const groups = [];
   const seen = new Set();
   for (const [name, w] of Object.entries(wsStore.workspaces)) {
-    const ids = (w.panelIds || []).filter(id => chatSess[id]);
+    const ids = wsOrdered(name).filter(id => chatSess[id]);
     ids.forEach(id => seen.add(id));
     groups.push({ name, ids });
   }

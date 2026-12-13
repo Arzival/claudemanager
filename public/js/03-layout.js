@@ -75,6 +75,11 @@ function raise(panel) {
 
 // ── DRAG MOVE (header) ────────────────────────────────────────
 function initDragMove(panel, header) {
+  header.addEventListener('contextmenu', e => {
+    if (e.target.closest('button, [contenteditable="true"]')) return;
+    e.preventDefault();
+    wsMoveMenu(panel.dataset.id, e.clientX, e.clientY);
+  });
   header.addEventListener('mousedown', e => {
     if (e.target.closest('button')) return;
     e.preventDefault(); raise(panel);
@@ -89,11 +94,29 @@ function initDragMove(panel, header) {
       const t = Math.max(0, st + e.clientY - sy);
       panel.style.left = l + 'px';
       panel.style.top  = t + 'px';
+      // Sobre la pestaña de otro workspace: se marca como destino
+      const tab = tabBajo(e);
+      document.querySelectorAll('.ws-tab.ws-drop-en').forEach(x => { if (x !== tab) x.classList.remove('ws-drop-en'); });
+      if (tab) tab.classList.add('ws-drop-en');
     }
-    function onUp() {
+    function tabBajo(e) {
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const tab = el && el.closest && el.closest('.ws-tab');
+      return tab && tab.dataset.ws !== wsStore.active ? tab : null;
+    }
+    function onUp(e) {
       panel.style.opacity = '1';
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
+      document.querySelectorAll('.ws-tab.ws-drop-en').forEach(x => x.classList.remove('ws-drop-en'));
+      // Soltada sobre la pestaña de otro workspace: se va para allá
+      const tab = tabBajo(e);
+      if (tab) {
+        panel.style.left = sl + 'px'; panel.style.top = st + 'px';
+        moveSessionToWorkspace(panel.dataset.id, tab.dataset.ws);
+        vToast(`→ ${tab.dataset.ws}`);
+        return;
+      }
       // Moving doesn't change any panel's size — no terminal refit needed
       updateCanvasHeight(); persistToWorkspace();
     }

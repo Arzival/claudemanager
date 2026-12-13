@@ -112,3 +112,35 @@ body.movil .dir-split,body.movil #dir-c3{display:none}
   display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 #dir-fondo-menu .bg-empty{font-family:inherit}
 body.movil #dir-nueva{display:none}
+
+/* Opciones de cada consola */
+.dir-con-op{background:transparent;border:1px solid transparent;color:#5f7488;font-family:inherit;font-size:14px;line-height:1;
+  padding:0 6px 3px;cursor:pointer;flex-shrink:0}
+.dir-con:hover .dir-con-op{color:var(--cyan);border-color:rgba(0,245,255,.3)}
+.dir-con-op:hover{background:rgba(0,245,255,.14)}
+#dir-con-menu{position:fixed;z-index:950;width:260px;background:#07071a;border:1px solid rgba(0,245,255,.4);
+  box-shadow:0 8px 24px rgba(0,0,0,.6);font-size:11px;font-family:inherit}
+.dir-cm-nom{display:flex;gap:6px;padding:6px 10px 8px}
+.dir-cm-nom input{flex:1;min-width:0;background:#0a0a1e;border:1px solid rgba(0,245,255,.25);color:#e8f4ff;
+  font-family:inherit;font-size:12px;padding:4px 6px}
+.dir-cm-nom button{background:transparent;border:1px solid rgba(0,245,255,.4);color:var(--cyan);font-family:inherit;
+  font-size:9px;letter-spacing:1px;padding:0 8px;cursor:pointer}
+.dir-cm-mod.off{opacity:.4}
+.dir-cm-cerrar{color:var(--pink) !important}
+
+/* Consolas por workspace, arrastrables */
+#dir-consolas{user-select:none}
+.dir-grupo{display:flex;align-items:center;gap:6px;padding:8px 4px 4px;color:#7f95a8;font-size:10px;letter-spacing:2px;
+  cursor:pointer;border:1px solid transparent}
+.dir-grupo:first-child{padding-top:2px}
+.dir-grupo:hover{color:#c8d8e8}
+.dir-grupo.activo .dir-grupo-n{color:var(--cyan)}
+.dir-grupo-c{font-size:8px;transition:transform .12s}
+.dir-grupo.cerrado .dir-grupo-c{transform:rotate(-90deg)}
+.dir-grupo-k{margin-left:auto;letter-spacing:0;color:#5f7488}
+.dir-grupo-ojo{letter-spacing:0;color:var(--yellow);margin-left:6px}
+.dir-grupo.drop-en{border-color:var(--cyan);background:rgba(0,245,255,.1);color:#fff}
+.dir-con{cursor:grab}
+.dir-con.arrastrando{opacity:.3}
+.dir-con.drop-antes{box-shadow:0 -3px 0 var(--cyan)}
+.dir-con.drop-despues{box-shadow:0 3px 0 var(--cyan)}

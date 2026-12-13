@@ -1947,6 +1947,28 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'file-content', sessionId, file: msg.file, content, error: err ? err.message : null }));
       });
 
+    } else if (type === 'set-model') {
+      // Modelo fijo de una consola de Claude Code: queda en sus banderas
+      // (--model X), así al reiniciar el servicio abre con el suyo y no con el
+      // predeterminado global, que cambia con cualquier /model. Aquí solo se
+      // guarda; a la consola abierta el cliente le escribe /model aparte.
+      const modelo = String(msg.model || '').trim();
+      const s = sessions.get(sessionId);
+      if (s && /^[A-Za-z0-9.\-\[\]]{1,60}$/.test(modelo) && providerFor(s) === 'claude-code') {
+        const fijar = args => {
+          const i = args.indexOf('--model');
+          if (i >= 0) args.splice(i, 2, '--model', modelo); else args.push('--model', modelo);
+        };
+        if (!Array.isArray(s.args)) s.args = [];
+        fijar(s.args);
+        const saved = (config.sessions || []).find(c => c.id === sessionId);
+        if (saved) {
+          if (!Array.isArray(saved.args)) saved.args = [];
+          if (saved.args !== s.args) fijar(saved.args);
+          saveConfig();
+        }
+      }
+
     } else if (type === 'save-subtitle') {
       const s = sessions.get(sessionId);
       if (s) s.subtitle = msg.subtitle;

@@ -569,3 +569,11 @@ header{height:40px;display:flex;align-items:center;gap:14px;padding:0 14px;
 
 .sp-newdir{color:rgba(0,245,255,.55);font-size:10px}
 .sp-newdir:hover{color:var(--cyan)}
+
+/* Acomodar workspaces y mover consolas entre ellos */
+.ws-tab.ws-dragging{opacity:.35}
+.ws-tab.ws-drop-l{box-shadow:-3px 0 0 var(--cyan)}
+.ws-tab.ws-drop-r{box-shadow:3px 0 0 var(--cyan)}
+.ws-tab.ws-drop-en{background:rgba(0,245,255,.2);color:#fff;box-shadow:0 0 14px rgba(0,245,255,.5)}
+#ws-move-menu{position:fixed;z-index:950;width:220px;max-height:70vh;overflow-y:auto;background:#07071a;
+  border:1px solid rgba(0,245,255,.4);box-shadow:0 8px 24px rgba(0,0,0,.6);font-size:11px}

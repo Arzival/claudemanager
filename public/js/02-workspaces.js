@@ -210,20 +210,151 @@ function deleteWorkspace(name) {
   saveWsStore(); renderWsBar();
 }
 
+// ── Orden y movimiento ────────────────────────────────────────
+// El orden de los workspaces es el orden de las llaves de wsStore.workspaces.
+// Cada workspace guarda además `order`: el orden de sus consolas en las listas
+// (panel «Director», vista de chat). panelIds no sirve para eso porque se
+// reescribe con el orden del DOM cada vez que se guarda el tablero.
+function wsOf(id) {
+  return Object.keys(wsStore.workspaces).find(n => (wsStore.workspaces[n].panelIds || []).includes(id)) || null;
+}
+function wsOrdered(name) {
+  const w = wsStore.workspaces[name];
+  if (!w) return [];
+  const ids = w.panelIds || [];
+  const ord = (w.order || []).filter(id => ids.includes(id));
+  return ord.concat(ids.filter(id => !ord.includes(id)));
+}
+// Mueve el workspace `name` justo antes de `before` (o al final si no se da)
+function moveWorkspace(name, before) {
+  if (!wsStore.workspaces[name] || name === before) return;
+  const keys = Object.keys(wsStore.workspaces).filter(k => k !== name);
+  const i = before ? keys.indexOf(before) : -1;
+  if (i >= 0) keys.splice(i, 0, name); else keys.push(name);
+  const nuevo = {};
+  keys.forEach(k => { nuevo[k] = wsStore.workspaces[k]; });
+  wsStore.workspaces = nuevo;
+  saveWsStore(); renderWsBar();
+  document.dispatchEvent(new Event('ws-changed'));
+}
+// Pasa una consola al workspace `target`, antes de `beforeId` en su lista (o al
+// final). Si ya estaba ahí, solo cambia su lugar en la lista.
+function moveSessionToWorkspace(id, target, beforeId) {
+  if (!wsStore.workspaces[target] || !wsPanelsReady) return;
+  // Primero se guarda el tablero tal como está: lo de abajo parte de ahí
+  clearTimeout(wsSaveTimer);
+  if (wsStore.active) writeWs(wsStore.active, { panelIds: visiblePanelIds(), layout: snapshotLayout() });
+  const t = wsStore.workspaces[target]; // después de writeWs, que reemplaza el objeto
+  const panel = document.querySelector(`.panel[data-id="${id}"]`);
+  const yaEstaba = (t.panelIds || []).includes(id);
+  let lay = null;
+  for (const [n, w] of Object.entries(wsStore.workspaces)) {
+    if (n === target) continue;
+    if ((w.panelIds || []).includes(id)) {
+      lay = lay || (w.layout || {})[id];
+      w.panelIds = w.panelIds.filter(x => x !== id);
+      if (w.layout) delete w.layout[id];
+    }
+    if (w.order) w.order = w.order.filter(x => x !== id);
+  }
+  const orden = wsOrdered(target).filter(x => x !== id);
+  t.panelIds = t.panelIds || []; t.layout = t.layout || {};
+  if (!yaEstaba) {
+    t.panelIds.push(id);
+    // Conserva su tamaño, pero nace donde ese workspace está mirando (su scroll),
+    // escalonada para no tapar exacto a otra
+    const base = layToPx(lay) || (panel && panel.style.width
+      ? { w: parseFloat(panel.style.width), h: parseFloat(panel.style.height) } : newPanelSize());
+    const sc = t.scroll || { x: 0, y: 0 }, k = (t.panelIds.length - 1) % 6;
+    t.layout[id] = { x: Math.round(sc.x + 20 + k * 30), y: Math.round(sc.y + 20 + k * 30), w: Math.round(base.w), h: Math.round(base.h) };
+  }
+  const i = beforeId ? orden.indexOf(beforeId) : -1;
+  if (i >= 0) orden.splice(i, 0, id); else orden.push(id);
+  t.order = orden;
+  if (panel && !yaEstaba) {
+    if (target === wsStore.active) {
+      delete panel.dataset.hidden;
+      panel.style.visibility = ''; panel.style.pointerEvents = '';
+      applyLayout(panel, t.layout[id]); raise(panel);
+      debouncedFit(id, 60);
+    } else {
+      panel.dataset.hidden = '1';
+      panel.style.visibility = 'hidden'; panel.style.pointerEvents = 'none';
+    }
+    updateCanvasHeight();
+  }
+  saveWsStore();
+  document.dispatchEvent(new Event('ws-changed'));
+}
+
+// Menú «mover a…» de una consola: lista de workspaces, clic y listo
+function wsMoveMenu(id, x, y) {
+  document.getElementById('ws-move-menu')?.remove();
+  const nombres = Object.keys(wsStore.workspaces);
+  const actual = wsOf(id);
+  const m = document.createElement('div');
+  m.id = 'ws-move-menu';
+  m.style.left = Math.max(0, Math.min(x, innerWidth - 230)) + 'px';
+  m.style.top = Math.max(0, Math.min(y, innerHeight - 40 - nombres.length * 26)) + 'px';
+  m.innerHTML = '<div class="vm-hdr">MOVER A…</div>' + nombres.map(n =>
+    `<div class="vm-item${n === actual ? ' sel' : ''}" data-ws="${escHtml(n)}">${n === actual ? '◉' : '○'} ${escHtml(n)}</div>`).join('');
+  const fuera = e => { if (!e.target.closest('#ws-move-menu')) cerrar(); };
+  const cerrar = () => { m.remove(); document.removeEventListener('mousedown', fuera); };
+  m.addEventListener('click', e => {
+    const it = e.target.closest('.vm-item');
+    if (!it) return;
+    cerrar();
+    if (it.dataset.ws !== actual) { moveSessionToWorkspace(id, it.dataset.ws); vToast(`→ ${it.dataset.ws}`); }
+  });
+  document.body.appendChild(m);
+  setTimeout(() => document.addEventListener('mousedown', fuera), 0);
+}
+
 function renderWsBar() {
   const tabsEl = document.getElementById('ws-tabs');
   tabsEl.innerHTML = '';
   Object.keys(wsStore.workspaces).forEach(name => {
     const tab = document.createElement('div');
     tab.className = 'ws-tab' + (wsStore.active === name ? ' active' : '');
+    tab.dataset.ws = name;
+    tab.draggable = true;
+    tab.title = 'Arrastra para acomodar · suelta aquí una consola para pasarla a este espacio';
     const nameSpan = document.createElement('span'); nameSpan.textContent = name;
     const del = document.createElement('button'); del.className = 'ws-del'; del.textContent = '✕';
     tab.appendChild(nameSpan); tab.appendChild(del);
     nameSpan.addEventListener('click', () => { if (wsStore.active !== name) switchWorkspace(name); });
     del.addEventListener('click', e => { e.stopPropagation(); deleteWorkspace(name); });
+    // Arrastrar la pestaña la cambia de lugar: cae antes o después de la que
+    // tenga debajo, según la mitad en la que se suelte
+    tab.addEventListener('dragstart', e => {
+      wsTabDrag = name;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', name);
+      setTimeout(() => tab.classList.add('ws-dragging'), 0);
+    });
+    tab.addEventListener('dragend', () => {
+      wsTabDrag = null;
+      tabsEl.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('ws-dragging', 'ws-drop-l', 'ws-drop-r'));
+    });
+    tab.addEventListener('dragover', e => {
+      if (!wsTabDrag || wsTabDrag === name) return;
+      e.preventDefault();
+      const r = tab.getBoundingClientRect(), izq = e.clientX < r.left + r.width / 2;
+      tabsEl.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('ws-drop-l', 'ws-drop-r'));
+      tab.classList.add(izq ? 'ws-drop-l' : 'ws-drop-r');
+    });
+    tab.addEventListener('dragleave', () => tab.classList.remove('ws-drop-l', 'ws-drop-r'));
+    tab.addEventListener('drop', e => {
+      if (!wsTabDrag || wsTabDrag === name) return;
+      e.preventDefault();
+      const r = tab.getBoundingClientRect(), izq = e.clientX < r.left + r.width / 2;
+      const keys = Object.keys(wsStore.workspaces);
+      moveWorkspace(wsTabDrag, izq ? name : keys[keys.indexOf(name) + 1]);
+    });
     tabsEl.appendChild(tab);
   });
 }
+let wsTabDrag = null;
 
 // Get saved layout for a panel (from active workspace or any workspace)
 function getSavedLayout(sessionId) {
