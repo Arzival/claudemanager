@@ -144,3 +144,18 @@ body.movil #dir-nueva{display:none}
 .dir-con.arrastrando{opacity:.3}
 .dir-con.drop-antes{box-shadow:0 -3px 0 var(--cyan)}
 .dir-con.drop-despues{box-shadow:0 3px 0 var(--cyan)}
+
+/* Encargo rápido */
+#dir-rapido{flex-shrink:0;display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.dir-rap-fila{display:flex;gap:6px}
+#dir-rap-con{flex:1;min-width:0;background:#0a0a1e;border:1px solid rgba(0,245,255,.25);color:#e8f4ff;font-family:inherit;font-size:12px;padding:6px 8px}
+#dir-rap-env{background:transparent;border:1px solid rgba(0,245,255,.4);color:var(--cyan);font-family:inherit;font-size:11px;letter-spacing:1px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+#dir-rap-env:hover{background:rgba(0,245,255,.12)}
+#dir-rap-txt{width:100%;box-sizing:border-box;resize:vertical;min-height:54px;max-height:40vh;background:#0a0a1e;border:1px solid rgba(0,245,255,.25);color:#c8d8e8;font-family:inherit;font-size:12px;line-height:1.45;padding:8px}
+#dir-rap-txt:focus,#dir-rap-con:focus{outline:none;border-color:var(--cyan)}
+#dir-rap-txt.drop-hover{border-color:var(--cyan);background:rgba(0,245,255,.08)}
+#dir-view.con-fondo #dir-rap-txt,#dir-view.con-fondo #dir-rap-con{background:rgba(7,7,26,.84)}
+/* Acomodar los grupos (workspaces) de la lista */
+.dir-grupo[draggable=true]{cursor:grab}
+.dir-grupo.arrastrando{opacity:.3}
+.dir-grupo.drop-antes{box-shadow:0 -3px 0 var(--cyan)}

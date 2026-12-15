@@ -222,6 +222,7 @@ function recordCommand(cmd) {
 // line diverge from what was typed, so they poison the capture until it clears.
 function trackInput(s, id, data) {
   const t = s.tracker || (s.tracker = { line: '', dirty: false, shell: false });
+  s.lastInAt = Date.now(); // para no escribirle un aviso encima a quien está tecleando
   data = data.replace(/\x1b\[20[01]~/g, ''); // bracketed-paste markers
   for (let i = 0; i < data.length; i++) {
     const ch = data[i];
@@ -1072,11 +1073,12 @@ const orq = require('./lib/orq')({ DATA_DIR, sessions, buffers, claudeProcInfo, 
   herramientas: () => config.tools, abrirSesion: abrirSesionOrq, cerrarSesion: closeSession,
   guardarSesiones: () => saveConfig(), precios: () => pricingFor().models,
   limite: cb => getOfficialUsage(false, cb), difundir: broadcast,
+  teclado: id => { const s = sessions.get(id); return { pendiente: !!(s && s.tracker && s.tracker.line), hace: Date.now() - ((s && s.lastInAt) || 0) }; },
   notificar: p => { if (!alguienMirando()) push.notify(p); } });
 
 // Alta de una consola pedida por la orquestación (refuerzos). El alta manual
 // sigue en el handler 'open'; esta guarda además la nota y de quién es refuerzo.
-function abrirSesionOrq({ name, cwd, toolId, args, subtitle, orq }) {
+function abrirSesionOrq({ name, cwd, toolId, args, subtitle, orq, junto }) {
   const tool = (config.tools || []).find(t => t.id === toolId);
   const id = 'dyn_' + Date.now();
   const cfg = { id, name, toolId, command: tool?.command || config.claudePath, args, cwd, cols: 120, rows: 40, subtitle, orq };
@@ -1085,7 +1087,13 @@ function abrirSesionOrq({ name, cwd, toolId, args, subtitle, orq }) {
   if (!config.sessions) config.sessions = [];
   config.sessions.push({ ...cfg });
   saveConfig();
-  broadcast({ type: 'session-added', session: { id, name, cwd, status: 'running', cols: cfg.cols, rows: cfg.rows, toolId, subtitle } });
+  broadcast({ type: 'session-added', session: { id, name, cwd, status: 'running', cols: cfg.cols, rows: cfg.rows, toolId, subtitle, junto } });
+  // Con un navegador abierto, él la pone en el workspace de la consola a la que
+  // acompaña. Sin ninguno abierto se anota aquí, para que no quede sin espacio.
+  if (junto && wsStoreSrv && ![...wss.clients].some(c => c.readyState === 1)) {
+    const w = Object.values(wsStoreSrv.workspaces).find(w => (w.panelIds || []).includes(junto));
+    if (w && !w.panelIds.includes(id)) { w.panelIds.push(id); saveWsStoreSrv(wsStoreSrv); }
+  }
   return id;
 }
 
@@ -1881,6 +1889,12 @@ wss.on('connection', (ws) => {
     } else if (type === 'orq-reporte') {
       const r = orq.pedirReporte(true);
       ws.send(JSON.stringify({ type: 'orq-aviso', msg: r.error ? 'Reporte: ' + r.error : '📋 reporte pedido al director' }));
+
+    } else if (type === 'orq-encargo') {
+      // Encargo rápido desde el panel: lo manda Armando directo, pero queda registrado como los demás
+      const r = orq.encargoPanel(msg.consola, msg.instruccion);
+      ws.send(JSON.stringify({ type: 'orq-aviso', ok: !r.error,
+        msg: r.error ? 'No se mandó: ' + r.error : `✉ encargo #${r.encargo.n} enviado a ${r.encargo.consolaNombre}` }));
 
     } else if (type === 'orq-ok-resolve') {
       // Aprobar o rechazar solo se puede desde el tablero: es la decisión de Armando

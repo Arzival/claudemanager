@@ -115,6 +115,9 @@ ws.addEventListener('message', ev => {
       wsStore.workspaces[wsStore.active].panelIds.push(msg.session.id);
       persistToWorkspace();
     }
+    // Consola que abrió el director: va al workspace de la consola a la que acompaña
+    const junto = msg.session.junto && wsOf(msg.session.junto);
+    if (junto && junto !== wsStore.active) moveSessionToWorkspace(msg.session.id, junto);
     requestGitInfo(); // populate the new panel's git badge right away
 
   } else if (msg.type === 'session-removed') {

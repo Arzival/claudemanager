@@ -203,6 +203,7 @@ function dirRender() {
 
   // Consolas: agrupadas por workspace, en el orden que tú les des (se arrastran)
   dirPintarConsolas();
+  dirPintarRapido();
 
   // Encargos, del más nuevo al más viejo
   document.getElementById('dir-n-enc').textContent = st.encargos.length || '';
@@ -232,10 +233,10 @@ document.getElementById('dir-encargos').addEventListener('click', e => {
 const dirConsolasEl = document.getElementById('dir-consolas');
 const dirGruposCerrados = new Set();
 try { JSON.parse(localStorage.getItem('claudemgr-dir-grupos') || '[]').forEach(n => dirGruposCerrados.add(n)); } catch {}
-let dirArrastre = null, dirConsolasHtml = '';
+let dirArrastre = null, dirArrastreG = null, dirConsolasHtml = '';
 function dirPintarConsolas() {
   const st = dirState;
-  if (!st || dirArrastre) return; // repintar a media arrastrada la cancelaría
+  if (!st || dirArrastre || dirArrastreG) return; // repintar a media arrastrada la cancelaría
   const porId = {};
   st.consolas.forEach(c => { porId[c.id] = c; });
   const vistos = new Set(), grupos = [];
@@ -250,7 +251,7 @@ function dirPintarConsolas() {
   const fila = c =>
     `<div class="dir-card dir-con" draggable="true" data-id="${escHtml(c.id)}" title="${escHtml(c.carpeta)}">
        <span class="dir-est ${dirClase(c.estado)}">${escHtml(c.estado)}</span>
-       <span class="dir-con-n">${escHtml(c.nombre)}${c.nombre !== c.proyecto ? `<small>${escHtml(c.proyecto)}</small>` : ''}${c.refuerzoDe ? '<small>refuerzo</small>' : ''}</span>
+       <span class="dir-con-n">${escHtml(c.nombre)}${c.nombre !== c.proyecto ? `<small>${escHtml(c.proyecto)}</small>` : ''}${c.refuerzoDe ? `<small>del director${c.copiaAparte ? ' · copia aparte' : ''}</small>` : ''}</span>
        <span class="dir-con-m">${c.encargoAbierto ? `#${c.encargoAbierto} · ` : ''}${escHtml(c.herramienta === 'claude' ? dirModeloVisto(c) : c.herramienta)}</span>
        <button class="dir-con-op" title="Nombre, modelo, mover, cerrar…">⋯</button>
      </div>`;
@@ -258,7 +259,7 @@ function dirPintarConsolas() {
     const cerrado = dirGruposCerrados.has(g.name);
     // Con el grupo cerrado, que no se te pase una consola que te necesita
     const ojo = g.ids.filter(id => ['esperando permiso', 'atorada'].includes(porId[id].estado)).length;
-    return `<div class="dir-grupo${g.name === wsStore.active ? ' activo' : ''}${cerrado ? ' cerrado' : ''}${g.suelto ? ' suelto' : ''}" data-ws="${escHtml(g.name)}">
+    return `<div class="dir-grupo${g.name === wsStore.active ? ' activo' : ''}${cerrado ? ' cerrado' : ''}${g.suelto ? ' suelto' : ''}" data-ws="${escHtml(g.name)}"${g.suelto ? '' : ' draggable="true" title="Arrastra para acomodar el espacio · clic para plegar"'}>
         <span class="dir-grupo-c">▼</span><span class="dir-grupo-n">${escHtml(g.name)}</span>
         ${ojo ? `<span class="dir-grupo-ojo">${ojo} te necesita${ojo > 1 ? 'n' : ''}</span>` : ''}<span class="dir-grupo-k">${g.ids.length}</span></div>` +
       (cerrado ? '' : g.ids.map(id => fila(porId[id])).join(''));
@@ -284,7 +285,34 @@ function dirDestino(e) {
   if (sig && !sig.classList.contains('dir-con')) sig = null;
   return { el: row, ws: g.dataset.ws, antes: arriba ? row.dataset.id : (sig ? sig.dataset.id : null), marca: arriba ? 'drop-antes' : 'drop-despues' };
 }
+// Al arrastrar el título de un grupo se acomoda el workspace entero (y su pestaña).
+// Destino: { el, antes } — `antes` es el workspace que le seguiría (null = al final)
+function dirDestinoGrupo(e) {
+  let g = e.target.closest('.dir-grupo');
+  const row = e.target.closest('.dir-con');
+  let arriba = false;
+  if (g) { const r = g.getBoundingClientRect(); arriba = e.clientY < r.top + r.height / 2; }
+  else if (row) { g = row.previousElementSibling; while (g && !g.classList.contains('dir-grupo')) g = g.previousElementSibling; }
+  if (!g) return null;
+  if (g.classList.contains('suelto')) arriba = true; // nada va después de «SIN ESPACIO»
+  if (arriba) return g.dataset.ws === dirArrastreG ? null : { el: g, antes: g.classList.contains('suelto') ? null : g.dataset.ws, marca: 'drop-antes' };
+  // Después de este grupo = antes del siguiente
+  let sig = g.nextElementSibling, ult = g;
+  while (sig && !sig.classList.contains('dir-grupo')) { ult = sig; sig = sig.nextElementSibling; }
+  if (g.dataset.ws === dirArrastreG) return null;
+  if (sig && sig.dataset.ws === dirArrastreG) return null; // ya está justo ahí
+  if (sig) return { el: sig, antes: sig.classList.contains('suelto') ? null : sig.dataset.ws, marca: 'drop-antes' };
+  return { el: ult, antes: null, marca: 'drop-despues' };
+}
 dirConsolasEl.addEventListener('dragstart', e => {
+  const grupo = e.target.closest('.dir-grupo');
+  if (grupo && !e.target.closest('.dir-con')) {
+    dirArrastreG = grupo.dataset.ws;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', grupo.dataset.ws);
+    setTimeout(() => grupo.classList.add('arrastrando'), 0);
+    return;
+  }
   const row = e.target.closest('.dir-con');
   if (!row) return;
   dirArrastre = row.dataset.id;
@@ -293,14 +321,22 @@ dirConsolasEl.addEventListener('dragstart', e => {
   setTimeout(() => row.classList.add('arrastrando'), 0);
 });
 dirConsolasEl.addEventListener('dragover', e => {
-  if (!dirArrastre) return;
-  const d = dirDestino(e);
+  if (!dirArrastre && !dirArrastreG) return;
+  const d = dirArrastreG ? dirDestinoGrupo(e) : dirDestino(e);
   dirQuitarMarcas();
   if (!d) return;
   e.preventDefault();
   d.el.classList.add(d.marca);
 });
 dirConsolasEl.addEventListener('drop', e => {
+  if (dirArrastreG) {
+    const d = dirDestinoGrupo(e), name = dirArrastreG;
+    dirArrastreG = null; dirQuitarMarcas();
+    if (!d) return;
+    e.preventDefault();
+    moveWorkspace(name, d.antes); // mueve también la pestaña; avisa 'ws-changed'
+    return;
+  }
   if (!dirArrastre) return;
   const d = dirDestino(e), id = dirArrastre;
   if (!d) return;
@@ -313,7 +349,7 @@ dirConsolasEl.addEventListener('drop', e => {
   dirConId = null; dirMontarConsola(false);
 });
 dirConsolasEl.addEventListener('dragend', () => {
-  dirArrastre = null; dirQuitarMarcas();
+  dirArrastre = null; dirArrastreG = null; dirQuitarMarcas();
   dirConsolasEl.querySelectorAll('.arrastrando').forEach(x => x.classList.remove('arrastrando'));
   dirPintarConsolas();
 });
@@ -357,6 +393,7 @@ function dirMenuCon(id, x, y) {
         }).join('')
       : '') +
     `<div class="vm-hdr">CONSOLA</div>
+     <div class="vm-item dir-cm-rap">✉ Mandarle un encargo rápido</div>
      <div class="vm-item dir-cm-ver">▸ Mostrar aquí, en «Consola»</div>
      <div class="vm-item dir-cm-ir">↗ Ir a ella en el tablero</div>
      <div class="vm-item dir-cm-mover">⇄ Mover a otro espacio…</div>
@@ -389,6 +426,9 @@ function dirMenuCon(id, x, y) {
       dirModeloPedido[id] = { m: mod.dataset.m, ts: Date.now() };
       vToast(`Modelo de ${c.nombre}: ${mod.textContent.slice(2)}`);
       dirCerrarMenuCon(); setTimeout(dirPedir, 150);
+    } else if (e.target.closest('.dir-cm-rap')) {
+      dirCerrarMenuCon(); dirRapElegida = id; dirRapFirma = ''; dirPintarRapido();
+      document.getElementById('dir-rap-txt').focus();
     } else if (e.target.closest('.dir-cm-ver')) {
       dirConElegida = id; dirSelFirma = '';
       try { localStorage.setItem(DIR_CON_KEY, id); } catch {}
@@ -439,6 +479,94 @@ function dirIrAConsola(id) {
   panel.scrollIntoView({ block: 'center', inline: 'center' });
   try { terms[id]?.focus(); } catch {}
 }
+
+// ── Encargo rápido ────────────────────────────────────────────
+// Armando le manda algo directo a una consola sin pasar por el director. Queda
+// registrado como cualquier encargo (lista, tablero, reporte y gasto).
+const dirRapSel = document.getElementById('dir-rap-con'), dirRapTxt = document.getElementById('dir-rap-txt');
+let dirRapElegida = null, dirRapFirma = '';
+try { dirRapElegida = localStorage.getItem('claudemgr-dir-rapida'); } catch {}
+function dirPintarRapido() {
+  const st = dirState;
+  if (!st || document.activeElement === dirRapSel) return; // con la lista abierta no se repinta
+  const porId = {};
+  st.consolas.filter(c => c.estado !== 'cerrada').forEach(c => { porId[c.id] = c; });
+  const vistos = new Set();
+  const grupos = Object.keys(wsStore.workspaces).map(name => {
+    const ids = wsOrdered(name).filter(id => porId[id]);
+    ids.forEach(id => vistos.add(id));
+    return { name, ids };
+  });
+  const sueltas = Object.keys(porId).filter(id => !vistos.has(id));
+  if (sueltas.length) grupos.push({ name: 'SIN ESPACIO', ids: sueltas });
+  if (!porId[dirRapElegida]) dirRapElegida = null;
+  const op = c => `<option value="${escHtml(c.id)}"${c.id === dirRapElegida ? ' selected' : ''}>${escHtml(c.nombre)}${c.nombre !== c.proyecto ? ' · ' + escHtml(c.proyecto) : ''}${c.herramienta !== 'claude' ? ' (' + escHtml(c.herramienta) + ')' : ''} — ${escHtml(c.estado)}</option>`;
+  const html = (dirRapElegida ? '' : '<option value="" selected>— elige la consola —</option>') +
+    grupos.filter(g => g.ids.length).map(g => `<optgroup label="${escHtml(g.name)}">${g.ids.map(id => op(porId[id])).join('')}</optgroup>`).join('');
+  if (html === dirRapFirma) return;
+  dirRapFirma = html;
+  dirRapSel.innerHTML = html;
+}
+dirRapSel.addEventListener('change', () => {
+  dirRapElegida = dirRapSel.value || null; dirRapFirma = '';
+  try { localStorage.setItem('claudemgr-dir-rapida', dirRapElegida || ''); } catch {}
+  dirRapSel.blur(); dirPintarRapido();
+});
+let dirRapEnviando = 0;
+function dirRapEnviar() {
+  const instruccion = dirRapTxt.value.trim();
+  if (!dirRapElegida) { vToast('Elige a qué consola va el encargo.'); return; }
+  if (!instruccion) { vToast('Escribe qué hay que hacer.'); dirRapTxt.focus(); return; }
+  if (Date.now() - dirRapEnviando < 1500) return; // doble clic
+  dirRapEnviando = Date.now();
+  ws.send(JSON.stringify({ type: 'orq-encargo', consola: dirRapElegida, instruccion }));
+}
+document.getElementById('dir-rap-env').addEventListener('click', dirRapEnviar);
+dirRapTxt.addEventListener('keydown', e => {
+  e.stopPropagation(); // que los atajos del tablero no se coman lo que escribes
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); dirRapEnviar(); }
+});
+
+// Imágenes y archivos en el encargo rápido: igual que en una consola. La imagen
+// pegada se guarda como archivo temporal y en el texto queda su ruta; lo que
+// sueltas (archivos o carpetas) deja su ruta real, o la de una copia si no se
+// encuentra. La consola que recibe el encargo abre esas rutas.
+const DIR_RAP_SID = '__encargo_rapido';
+const dirRapRuta = p => /\s/.test(p) ? '"' + p + '"' : p;
+function dirRapInsertar(txt) {
+  if (!txt) return;
+  const a = dirRapTxt.selectionStart ?? dirRapTxt.value.length, b = dirRapTxt.selectionEnd ?? a;
+  const antes = dirRapTxt.value.slice(0, a), despues = dirRapTxt.value.slice(b);
+  const ins = (antes && !/\s$/.test(antes) ? ' ' : '') + txt.trim() + ' ';
+  dirRapTxt.value = antes + ins + despues;
+  dirRapTxt.selectionStart = dirRapTxt.selectionEnd = antes.length + ins.length;
+  dirRapTxt.focus();
+}
+dirRapTxt.addEventListener('paste', e => {
+  const img = Array.from(e.clipboardData?.items || []).find(it => it.type.startsWith('image/'));
+  if (!img) return; // texto normal: lo pega el navegador
+  e.preventDefault(); e.stopPropagation();
+  const r = new FileReader();
+  r.onload = () => ws.send(JSON.stringify({ type: 'paste-image', sessionId: DIR_RAP_SID, data: r.result }));
+  r.readAsDataURL(img.getAsFile());
+  vToast('Guardando la imagen…', 1500);
+});
+dirRapTxt.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); dirRapTxt.classList.add('drop-hover'); });
+dirRapTxt.addEventListener('dragleave', () => dirRapTxt.classList.remove('drop-hover'));
+dirRapTxt.addEventListener('drop', e => {
+  e.preventDefault(); e.stopPropagation();
+  dirRapTxt.classList.remove('drop-hover');
+  const uris = (e.dataTransfer.getData('text/uri-list') || '').split(/\r?\n/).filter(u => u.startsWith('file://'));
+  if (uris.length) {
+    dirRapInsertar(uris.map(u => dirRapRuta(decodeURIComponent(u.replace(/^file:\/\/[^/]*/, '')))).join(' '));
+    return;
+  }
+  const entries = Array.from(e.dataTransfer.items || [])
+    .map(it => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) { smartDrop(entries, DIR_RAP_SID, { paste: dirRapInsertar }, dirRapRuta); return; }
+  const txt = e.dataTransfer.getData('text/plain');
+  if (txt) dirRapInsertar(txt);
+});
 
 // ── Lanzar consolas desde el panel ────────────────────────────
 // Mismo menú del clic derecho del tablero. La consola nueva nace en el espacio
@@ -531,6 +659,11 @@ ws.addEventListener('message', ev => {
     if (dirView.classList.contains('open')) dirRender();
   } else if (msg.type === 'orq-aviso') {
     vToast(msg.msg);
+    // El encargo rápido sí salió: se limpia el cuadro. Si no, tu texto se queda para corregir.
+    if (msg.ok === true && Date.now() - dirRapEnviando < 15000) { dirRapTxt.value = ''; dirRapEnviando = 0; }
+    else if (msg.ok === false) dirRapEnviando = 0;
+  } else if ((msg.type === 'image-pasted' || msg.type === 'files-dropped') && msg.sessionId === DIR_RAP_SID) {
+    dirRapInsertar(msg.type === 'image-pasted' ? msg.path : msg.paths.join(' '));
   } else if (msg.type === 'orq-update') {
     dirBadge(msg.pendientes);
     if (dirView.classList.contains('open')) dirPedir();

@@ -314,7 +314,7 @@ function shEscape(p) { return p.replace(/[^\w\/.\-]/g, c => '\\' + c); }
 let dropReqSeq = 0;
 const dropPending = new Map(); // reqId -> resolve(paths)
 
-async function smartDrop(entries, sid, term) {
+async function smartDrop(entries, sid, term, esc = shEscape) {
   // Junta lo que el navegador sí revela: nombre + tamaño (archivos) o nombre
   // + primeros hijos (carpetas) — suficiente para buscar el original en disco.
   const metas = await Promise.all(entries.map(en => new Promise(res => {
@@ -336,7 +336,7 @@ async function smartDrop(entries, sid, term) {
     if (paths && paths[i]) found.push(paths[i]);
     else leftover.push(en);
   });
-  if (found.length) term.paste(found.map(shEscape).join(' ') + (leftover.length ? ' ' : ''));
+  if (found.length) term.paste(found.map(esc).join(' ') + (leftover.length ? ' ' : ''));
   if (leftover.length) {
     vToast('no encontré la ruta original de ' + leftover.length + ' elemento(s) — se sube copia temporal', 4000);
     uploadDroppedEntries(leftover, sid); // plan B: copia temporal, como antes
